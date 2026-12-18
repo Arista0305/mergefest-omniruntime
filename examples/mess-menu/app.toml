@@ -1,0 +1,19 @@
+manifest_version = 1
+
+[app]
+name = "mess_menu"
+version = "0.1.0"
+description = "Greets the person using it by name and shows today's mess menu."
+
+[execution]
+# Built by `cargo build --target wasm32-unknown-unknown --release` in this folder.
+entry = "target/wasm32-unknown-unknown/release/mess_menu.wasm"
+
+[limits]
+memory_mb = 16
+timeout_ms = 1000
+
+[capabilities]
+# Data points about the person using the app, by their Omniport names. Asking isn't
+# enough: run it with `openrt run --person person.toml --grant person.full_name`.
+data_points = ["person.full_name"]
