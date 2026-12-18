@@ -1,0 +1,18 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+The first version: one app, end to end.
+
+- `app.toml`, manifest version 1.
+- Bundle format 1: a tar with a BLAKE3 hash of every file, checked before use.
+- Runs WebAssembly modules on Wasmtime, in a fresh instance every run.
+- Memory, fuel and time limits.
+- The storage capability, granted by the host and checked in every storage function.
+- Host functions `log`, `storage_get`, `storage_set` and `data_point_get`.
+- In-memory key-value storage, separate for each app.
+- `openrt new`, `build`, `run` and `verify`.
+- App names follow Omniport's rule: lowercase letters, digits and underscores.
+- The execution context: who a run is for. `openrt run --person FILE` and `--as student` supply a test person.
+- Data points, named as Omniport names them: `data_points = ["person.full_name"]` in `app.toml`, granted with `--grant person.full_name`, read with the host function `data_point_get`.
+- `openrt-guest` for writing apps in Rust, and three examples.
