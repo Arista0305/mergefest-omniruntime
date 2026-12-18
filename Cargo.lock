@@ -643,6 +643,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "openrt-guest"
+version = "0.1.0"
+
+[[package]]
 name = "openrt-host"
 version = "0.1.0"
 dependencies = [
