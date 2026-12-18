@@ -17,5 +17,11 @@ wasmtime.workspace = true
 [dev-dependencies]
 wat.workspace = true
 
+# The end-to-end tests live in the top-level tests/ folder, and run with this crate's
+# tests: `cargo test -p openrt-runtime`, or `cargo test --workspace`.
+[[test]]
+name = "integration"
+path = "../../tests/integration/main.rs"
+
 [lints]
 workspace = true
