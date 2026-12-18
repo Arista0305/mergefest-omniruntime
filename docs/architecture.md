@@ -1,0 +1,57 @@
+# Architecture
+
+## What happens when you run an app
+
+```mermaid
+flowchart TD
+  A[app folder: app.toml + module] -->|openrt build| B[.ort bundle]
+  B -->|bundle: check the index, hashes and paths| C[Bundle]
+  C -->|runtime: compile, check imports and exports| D[App]
+  D -->|runtime: new instance with limits, grants and execution context| E[the app's run function]
+  E -->|calls a host function| F[host: check the capability, check pointers]
+  F --> G[log, storage, or a granted data point]
+```
+
+1. **Describe.** `manifest` reads `app.toml` and checks every value.
+2. **Bundle.** `bundle` packs `app.toml` and the module into a tar file with a BLAKE3 hash of each file.
+3. **Check.** Reading a bundle checks every file against its hash before anything is used. An app folder goes through the same checks.
+4. **Load.** `runtime` compiles the module once. It must only import functions `host` offers, and must export `run`.
+5. **Run.** Each run gets a new Wasmtime instance with its own memory, fuel and time limits, the capabilities it was granted, and its execution context: who the run is for.
+6. **Call the host.** Functions in `host` check the capability first, then check every pointer the app passed.
+
+## Crates
+
+| Crate | Owns | Uses |
+| --- | --- | --- |
+| `manifest` | the `app.toml` format, and the list of capabilities | |
+| `bundle` | the `.ort` format | manifest |
+| `host` | the functions apps can call, permission checks, storage, the execution context | manifest, Wasmtime |
+| `runtime` | loading and running apps, and their limits | manifest, bundle, host, Wasmtime |
+| `cli` | the `openrt` command, and reading test people (`--person`, `--as`) | all of them |
+| `guest` | the app side of the host functions, for Rust apps | nothing |
+
+Only `host` and `runtime` know about Wasmtime. `manifest` and `bundle` can be worked on without knowing anything about WebAssembly.
+
+The end-to-end tests in `tests/` run with the `runtime` crate's tests.
+
+## Decisions
+
+**Plain modules and four-number functions, not the Component Model.** Wasmtime can also run *components*, which pass strings and lists between app and host and generate bindings from an interface file (WIT). That is where WebAssembly is heading, but it needs extra tools to build apps and hides the boundary behind generated code. OpenRuntime uses plain modules: four host functions that take `i32` numbers, each a few lines in `crates/host`, easy to read and check. Apps build with nothing but `cargo`. Moving to components would need a proposal first; see the roadmap.
+
+**No WASI.** WASI would give apps files, clocks, randomness and more, each of which needs a decision about how it's granted. Linking none of it keeps "what can an app do?" easy to answer.
+
+**A fresh instance every run.** Runs share no memory, so one run can't leave anything behind for the next. The module is compiled once at load, so starting an instance is cheap.
+
+**Both fuel and a time limit.** Fuel counts WebAssembly work and is the same on every machine. The time limit counts real time, including time inside host functions. Each catches what the other misses.
+
+**Storage in memory.** Storage is kept in memory, which is enough to show apps keeping data between runs without one app seeing another's. Saving it to disk is an open issue.
+
+**Built for Omniport.** OpenRuntime runs apps for one platform, Omniport, rather than trying to suit every platform. App names follow Omniport's rules, and data points about the person using an app have Omniport's names. Omniport isn't connected yet.
+
+**Data points through one function.** Every data point is read through `data_point_get(name, ...)`, rather than a function per data point, so adding one needs no new host function. The capability it needs depends on the name, so it is checked when the function is called, not when the app is loaded. The app only ever gets the data points it was granted, never the whole person.
+
+**The host says who the person is.** openrt doesn't log anyone in or check identities. It trusts its host to say who a run is for, and makes sure the app only sees what was granted. `openrt run --person` is for testing only.
+
+## Errors
+
+Library crates have their own error types made with `thiserror`, and the CLI prints them with `anyhow`. A host function that is misused stops the app with a typed error, which `runtime` turns back into a `RunError` so the caller can tell a limit from a crash from a refused permission.
