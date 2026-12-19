@@ -1,6 +1,6 @@
 [package]
 name = "omnirt-guest"
-description = "Write OpenRuntime apps in Rust: safe wrappers around the `omnirt` host functions."
+description = "Write OmniRuntime apps in Rust: safe wrappers around the `omnirt` host functions."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

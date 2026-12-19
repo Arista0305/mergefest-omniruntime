@@ -1,6 +1,6 @@
 # Application format
 
-An app is an `app.toml` and a WebAssembly module. `omnirt build` packs them into a `.ort` bundle.
+An app is an `app.toml` and a WebAssembly module. `omnirt build` packs them into a `.omni` bundle.
 
 ## `app.toml`
 
@@ -67,10 +67,10 @@ In Rust, [`omnirt-guest`](../crates/guest) wraps all of this.
 
 ## Bundles (format 1)
 
-A `.ort` file is a tar archive. You can list one with `tar tvf app.ort`.
+A `.omni` file is a tar archive. You can list one with `tar tvf app.omni`.
 
 ```text
-simple_counter-0.1.0.ort
+simple_counter-0.1.0.omni
 ├── omnirt-bundle.json
 ├── app.toml
 └── target/wasm32-unknown-unknown/release/simple_counter.wasm

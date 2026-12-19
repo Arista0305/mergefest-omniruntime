@@ -1,6 +1,6 @@
 [package]
 name = "omnirt-host"
-description = "What OpenRuntime apps can call: host functions, the capability checks that guard them, and storage."
+description = "What OmniRuntime apps can call: host functions, the capability checks that guard them, and storage."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

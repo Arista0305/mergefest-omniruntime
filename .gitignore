@@ -3,7 +3,7 @@ target/
 **/*.rs.bk
 
 # Bundles and app data made by omnirt
-*.ort
+*.omni
 .omnirt/
 
 # IDEs and editors

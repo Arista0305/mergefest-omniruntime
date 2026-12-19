@@ -1,12 +1,12 @@
-# What is OpenRuntime?
+# What is OmniRuntime?
 
-OpenRuntime lets developers write small applications, package them into a single file, and run them in a controlled environment where the runtime decides what each application is allowed to do.
+OmniRuntime lets developers write small applications, package them into a single file, and run them in a controlled environment where the runtime decides what each application is allowed to do.
 
 It exists to answer one question:
 
 **How can a platform run applications written by other developers without giving those applications unrestricted access to its computer, services and data?**
 
-This page explains that problem using a university platform as an example, shows how OpenRuntime addresses it, and describes what it cannot do yet.
+This page explains that problem using a university platform as an example, shows how OmniRuntime addresses it, and describes what it cannot do yet.
 
 For commands, see the [README](README.md). For implementation details, see [architecture.md](docs/architecture.md).
 
@@ -36,25 +36,25 @@ The problem is not specific to a mess-menu application. Any application develope
 
 ## The answer: Run applications in a sandbox
 
-Instead of running the application directly inside the platform, the application is packaged and handed to OpenRuntime.
+Instead of running the application directly inside the platform, the application is packaged and handed to OmniRuntime.
 
-OpenRuntime executes its WebAssembly (WASM) code in an isolated environment.
+OmniRuntime executes its WebAssembly (WASM) code in an isolated environment.
 
 A WASM application cannot automatically access the host computer's files, network or other resources. It can only interact with the functions that the runtime makes available to it.
 
-OpenRuntime controls these functions and checks whether the application has permission to use them.
+OmniRuntime controls these functions and checks whether the application has permission to use them.
 
 For example, the mess-menu application might be allowed to use its own storage, but it should not automatically receive access to unrelated platform information.
 
-The platform remains responsible for its own services and data. OpenRuntime controls how the application executes and what capabilities it receives.
+The platform remains responsible for its own services and data. OmniRuntime controls how the application executes and what capabilities it receives.
 
-## What OpenRuntime does
+## What OmniRuntime does
 
 | Feature | What it means |
 |---|---|
 | Running WASM apps | Applications are WebAssembly modules, executed using Wasmtime. |
 | `app.toml` | Describes the application, its limits and the capabilities it requests. |
-| `.ort` bundles | Packages an application and its manifest into one file. |
+| `.omni` bundles | Packages an application and its manifest into one file. |
 | Tamper check | Files inside a bundle are checked using BLAKE3 hashes before execution. |
 | Memory limit | Restricts how much memory an application can use. |
 | Fuel limit | Gives an application a fixed computation budget, stopping excessive execution. |
@@ -97,7 +97,7 @@ This app has run 2 times.
 
 The application code has not changed. Only the permissions granted to it have changed.
 
-This is the central idea behind OpenRuntime: **an application should only receive the capabilities that its host is willing to provide.**
+This is the central idea behind OmniRuntime: **an application should only receive the capabilities that its host is willing to provide.**
 
 ## Example: An application that wants the student's name
 
@@ -132,7 +132,7 @@ loop {}
 
 Without execution limits, it could continue consuming resources indefinitely.
 
-OpenRuntime gives the application a fixed computation budget called fuel.
+OmniRuntime gives the application a fixed computation budget called fuel.
 
 When the application uses all its fuel, execution stops:
 
@@ -147,18 +147,18 @@ These limits help prevent one application from exhausting resources needed by th
 
 ## How does this fit with Omniport?
 
-OpenRuntime is intended to provide a controlled execution environment for applications that may eventually be made available through Omniport.
+OmniRuntime is intended to provide a controlled execution environment for applications that may eventually be made available through Omniport.
 
 The responsibilities are deliberately separated:
 
-| Omniport | OpenRuntime |
+| Omniport | OmniRuntime |
 |---|---|
 | Provides the platform where users access applications. | Executes application code in a sandbox. |
 | Remains responsible for platform users and services. | Enforces application permissions and execution limits. |
 | Decides which applications are made available to users. | Loads and runs the application bundles it receives. |
 | Can eventually supply approved user information and services. | Makes those capabilities available through controlled host functions. |
 
-For example, when the mess-menu application needs a student's name, Omniport would supply the logged-in student as the person, and grant `person.full_name` only if the app has been approved for it. OpenRuntime then gives the app that one data point, and nothing else about the student. Today, the made-up person from `--person` stands in for Omniport.
+For example, when the mess-menu application needs a student's name, Omniport would supply the logged-in student as the person, and grant `person.full_name` only if the app has been approved for it. OmniRuntime then gives the app that one data point, and nothing else about the student. Today, the made-up person from `--person` stands in for Omniport.
 
 The application does not need direct access to the platform's underlying data.
 
@@ -175,23 +175,23 @@ It already provides important building blocks:
 - Counting computation through fuel.
 - Allowing the host to provide functions to an application.
 
-OpenRuntime does not replace Wasmtime. It builds an application-level system around it.
+OmniRuntime does not replace Wasmtime. It builds an application-level system around it.
 
-| Wasmtime provides | OpenRuntime adds |
+| Wasmtime provides | OmniRuntime adds |
 |---|---|
 | Loading and running a WASM module | Running an application with its manifest and configuration. |
 | Host functions | A controlled set of host functions guarded by capabilities. |
 | Memory and fuel controls | Limits configured through `app.toml`. |
-| WASM module execution | An application bundle format (`.ort`). |
+| WASM module execution | An application bundle format (`.omni`). |
 | A runtime library | A command-line tool for creating, building, verifying and running apps. |
 
 A simple way to think about it:
 
-**Wasmtime is the engine. OpenRuntime decides what application goes into the engine, what rules it must follow, and what capabilities it receives.**
+**Wasmtime is the engine. OmniRuntime decides what application goes into the engine, what rules it must follow, and what capabilities it receives.**
 
 ## What people could build on it
 
-OpenRuntime is intended to support applications that need to execute independently without receiving unrestricted access to their host.
+OmniRuntime is intended to support applications that need to execute independently without receiving unrestricted access to their host.
 
 Examples include:
 
@@ -200,13 +200,13 @@ Examples include:
 - **Automation:** Small programs that perform individual tasks with limited permissions.
 - **Extensions:** Additional functionality developed by third parties for an existing application.
 
-For an Omniport-based application, the idea is that a developer could build a small application, package it, and have its backend logic executed through OpenRuntime rather than giving it unrestricted access to the platform.
+For an Omniport-based application, the idea is that a developer could build a small application, package it, and have its backend logic executed through OmniRuntime rather than giving it unrestricted access to the platform.
 
-Each platform still needs to provide its own services and integration. OpenRuntime handles the shared execution and isolation layer.
+Each platform still needs to provide its own services and integration. OmniRuntime handles the shared execution and isolation layer.
 
 ## What it can't do yet
 
-It is important to be clear about the current limitations. OpenRuntime is not yet a complete application platform or a finished Omniport integration.
+It is important to be clear about the current limitations. OmniRuntime is not yet a complete application platform or a finished Omniport integration.
 
 | Missing feature | What it means today |
 |---|---|
@@ -228,15 +228,15 @@ Also, passing tests does not prove that a sandbox cannot be broken. Running genu
 
 In one sentence:
 
-**OpenRuntime is an open-source, WebAssembly-based runtime that allows platforms to execute independently developed applications with controlled permissions and resource limits.**
+**OmniRuntime is an open-source, WebAssembly-based runtime that allows platforms to execute independently developed applications with controlled permissions and resource limits.**
 
-For Omniport, this means applications could eventually be developed and packaged independently, while their execution remains controlled by OpenRuntime.
+For Omniport, this means applications could eventually be developed and packaged independently, while their execution remains controlled by OmniRuntime.
 
-Omniport remains the platform. OpenRuntime provides the isolated environment in which these applications run.
+Omniport remains the platform. OmniRuntime provides the isolated environment in which these applications run.
 
 Each application receives only the capabilities its host allows. It does not automatically receive unrestricted access to the platform's data or services.
 
-Today, OpenRuntime is infrastructure rather than a product that an end user opens directly.
+Today, OmniRuntime is infrastructure rather than a product that an end user opens directly.
 
 Version 0.1 focuses on proving the core execution path: writing an application, describing it in a manifest, packaging it, verifying it and running it with resource limits and permissions enforced.
 

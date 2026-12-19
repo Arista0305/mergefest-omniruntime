@@ -1,6 +1,6 @@
 [package]
 name = "omnirt-runtime"
-description = "Loads OpenRuntime apps and runs each one in its own limited Wasmtime instance."
+description = "Loads OmniRuntime apps and runs each one in its own limited Wasmtime instance."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

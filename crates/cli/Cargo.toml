@@ -1,6 +1,6 @@
 [package]
 name = "omnirt-cli"
-description = "omnirt: create, build, run and verify OpenRuntime apps."
+description = "omnirt: create, build, run and verify OmniRuntime apps."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

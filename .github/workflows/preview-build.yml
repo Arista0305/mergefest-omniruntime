@@ -46,10 +46,10 @@ jobs:
           for app in examples/*/; do
             (cd "$app" && cargo build --target wasm32-unknown-unknown --release)
             ./target/release/omnirt build "$app"
-            mv "$app"*.ort preview/try/
+            mv "$app"*.omni preview/try/
           done
           cp examples/mess-menu/person.toml preview/try/
-          ./target/release/omnirt run --quiet preview/try/hello_world-0.1.0.ort
+          ./target/release/omnirt run --quiet preview/try/hello_world-0.1.0.omni
 
       - name: Upload omnirt and the bundles
         id: upload

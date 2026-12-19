@@ -45,14 +45,14 @@ fn build_verify_and_run_hello_world() {
 
     let built = omnirt(dir.path(), &["build", "hello_world"]);
     assert!(built.status.success(), "{}", stderr(&built));
-    let bundle = "hello_world/hello_world-0.1.0.ort";
+    let bundle = "hello_world/hello_world-0.1.0.omni";
 
     let verified = omnirt(dir.path(), &["verify", bundle]);
     assert!(verified.status.success(), "{}", stderr(&verified));
 
     let ran = omnirt(dir.path(), &["run", "--quiet", bundle]);
     assert!(ran.status.success(), "{}", stderr(&ran));
-    assert_eq!(stdout(&ran), "Hello from OpenRuntime!\n");
+    assert_eq!(stdout(&ran), "Hello from OmniRuntime!\n");
 }
 
 #[test]

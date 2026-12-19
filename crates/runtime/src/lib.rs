@@ -5,7 +5,7 @@
 //! use omnirt_runtime::{RunOptions, Runtime};
 //!
 //! let runtime = Runtime::new()?;
-//! let bundle = Bundle::read_path("hello_world-0.1.0.ort")?;
+//! let bundle = Bundle::read_path("hello_world-0.1.0.omni")?;
 //! let app = runtime.load(&bundle)?;
 //! let report = app.run(RunOptions::default())?;
 //! println!("used {} fuel", report.fuel_used);

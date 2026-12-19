@@ -1,6 +1,6 @@
 # Contributing
 
-OpenRuntime runs code that its users didn't write, so a small mistake can let an app do something it shouldn't.
+OmniRuntime runs code that its users didn't write, so a small mistake can let an app do something it shouldn't.
 It is part of MergeFest 2026 by IMG, IIT Roorkee.
 You don't need to know WebAssembly or Wasmtime to start: most issues touch one crate, and say what you need to know.
 
@@ -26,14 +26,14 @@ You need Rust 1.97 or newer, installed with [rustup](https://rustup.rs).
    cargo run -q --manifest-path ../../Cargo.toml -p omnirt-cli -- run
    ```
 
-3. You should see `Hello from OpenRuntime!`. The first build compiles Wasmtime and takes a few minutes; later ones are quick. It needs about 2 GB of free disk.
+3. You should see `Hello from OmniRuntime!`. The first build compiles Wasmtime and takes a few minutes; later ones are quick. It needs about 2 GB of free disk.
 
 ## Find your way around
 
 | Folder | What's there | Good first place to look if you're working on |
 | --- | --- | --- |
 | `crates/manifest` | Reading and checking `app.toml` | the manifest format, error messages |
-| `crates/bundle` | Packing and checking `.ort` files | bundles |
+| `crates/bundle` | Packing and checking `.omni` files | bundles |
 | `crates/runtime` | Running apps, and their limits (`sandbox.rs`) | limits, loading modules |
 | `crates/host` | Host functions, permissions (`capabilities.rs`), storage (`storage.rs`) | anything an app can call |
 | `crates/cli` | The `omnirt` command | commands, flags, output |

@@ -19,7 +19,7 @@ cargo build --target wasm32-unknown-unknown --release
 omnirt run
 ```
 
-That prints `Hello from OpenRuntime!`. `simple-counter` asks for storage, so it only works when you allow it:
+That prints `Hello from OmniRuntime!`. `simple-counter` asks for storage, so it only works when you allow it:
 
 ```sh
 cd examples/simple-counter

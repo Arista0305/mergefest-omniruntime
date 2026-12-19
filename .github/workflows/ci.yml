@@ -82,10 +82,10 @@ jobs:
 
           cd examples/hello-world
           "$omnirt" build
-          "$omnirt" verify hello_world-0.1.0.ort
-          output="$("$omnirt" run --quiet hello_world-0.1.0.ort)"
+          "$omnirt" verify hello_world-0.1.0.omni
+          output="$("$omnirt" run --quiet hello_world-0.1.0.omni)"
           echo "$output"
-          test "$output" = "Hello from OpenRuntime!"
+          test "$output" = "Hello from OmniRuntime!"
 
           cd ../simple-counter
           if "$omnirt" run --quiet; then

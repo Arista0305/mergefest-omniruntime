@@ -1,6 +1,6 @@
 # Security model
 
-OpenRuntime is meant to run apps you don't fully trust. This page says what OpenRuntime actually protects, and where it falls short. **Don't use it to run hostile code in production yet.**
+OmniRuntime is meant to run apps you don't fully trust. This page says what OmniRuntime actually protects, and where it falls short. **Don't use it to run hostile code in production yet.**
 
 ## What an app can do
 

@@ -1,11 +1,11 @@
-//! Write OpenRuntime apps in Rust.
+//! Write OmniRuntime apps in Rust.
 //!
 //! An app is a `cdylib` built for `wasm32-unknown-unknown` that exports a `run` function:
 //!
 //! ```ignore
 //! #[unsafe(no_mangle)]
 //! pub extern "C" fn run() {
-//!     omnirt_guest::log("Hello from OpenRuntime!");
+//!     omnirt_guest::log("Hello from OmniRuntime!");
 //! }
 //! ```
 //!

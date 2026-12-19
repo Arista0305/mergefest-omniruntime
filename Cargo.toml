@@ -29,7 +29,7 @@ tempfile = "3"
 thiserror = "2"
 toml = "1"
 # Only what's needed to run core modules. The defaults also pull in the component
-# model, GC, threads and async, which OpenRuntime doesn't use and which double the build time.
+# model, GC, threads and async, which OmniRuntime doesn't use and which double the build time.
 wasmtime = { version = "51", default-features = false, features = [
     "addr2line",
     "anyhow",

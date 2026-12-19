@@ -19,7 +19,7 @@ fn hello_world_runs_from_bundle_bytes() {
         .run(logs.options(BTreeSet::new(), &Storage::new()))
         .unwrap();
 
-    assert_eq!(logs.lines(), ["Hello from OpenRuntime!"]);
+    assert_eq!(logs.lines(), ["Hello from OmniRuntime!"]);
     assert!(report.fuel_used > 0);
 }
 

@@ -17,7 +17,7 @@ const FILES: &[(&str, &str)] = &[
 [app]
 name = "{name}"
 version = "0.1.0"
-description = "A new OpenRuntime app"
+description = "A new OmniRuntime app"
 
 [execution]
 # Built by `cargo build --target wasm32-unknown-unknown --release`.
@@ -59,7 +59,7 @@ strip = true
     ),
     (
         "src/lib.rs",
-        r#"//! {name}: an OpenRuntime app.
+        r#"//! {name}: an OmniRuntime app.
 
 /// omnirt calls this when the app runs.
 #[unsafe(no_mangle)]
@@ -68,18 +68,18 @@ pub extern "C" fn run() {
 }
 "#,
     ),
-    (".gitignore", "target/\n*.ort\n.omnirt/\n"),
+    (".gitignore", "target/\n*.omni\n.omnirt/\n"),
     (
         "README.md",
         r#"# {name}
 
-An app for [OpenRuntime]({guest_git}).
+An app for [OmniRuntime]({guest_git}).
 
 ```sh
 rustup target add wasm32-unknown-unknown   # once
 cargo build --target wasm32-unknown-unknown --release
 omnirt run      # run it
-omnirt build    # pack it into {name}-0.1.0.ort
+omnirt build    # pack it into {name}-0.1.0.omni
 ```
 "#,
     ),

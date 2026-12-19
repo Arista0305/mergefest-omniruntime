@@ -1,9 +1,9 @@
-//! Packs an app into one `.ort` file, and checks and unpacks it again.
+//! Packs an app into one `.omni` file, and checks and unpacks it again.
 //!
 //! A bundle (format 1) is a tar archive:
 //!
 //! ```text
-//! hello_world-0.1.0.ort
+//! hello_world-0.1.0.omni
 //! ├── omnirt-bundle.json   the index: the format version, and every file's size and BLAKE3 hash
 //! ├── app.toml
 //! └── hello.wasm           the entry named in app.toml
@@ -160,9 +160,9 @@ impl Bundle {
         &self.files
     }
 
-    /// The file name a bundle of this app should have, e.g. `hello_world-0.1.0.ort`.
+    /// The file name a bundle of this app should have, e.g. `hello_world-0.1.0.omni`.
     pub fn file_name(&self) -> String {
-        format!("{}-{}.ort", self.manifest.name, self.manifest.version)
+        format!("{}-{}.omni", self.manifest.name, self.manifest.version)
     }
 
     fn index_bytes(&self) -> Vec<u8> {
@@ -383,7 +383,7 @@ mod tests {
     fn packs_the_same_bytes_every_time_and_reads_them_back() {
         let original = bundle();
         assert_eq!(original.to_bytes(), bundle().to_bytes());
-        assert_eq!(original.file_name(), "hello_world-0.1.0.ort");
+        assert_eq!(original.file_name(), "hello_world-0.1.0.omni");
 
         let read = Bundle::read(original.to_bytes().as_slice()).unwrap();
         assert_eq!(read.files(), original.files());

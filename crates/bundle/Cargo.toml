@@ -1,6 +1,6 @@
 [package]
 name = "omnirt-bundle"
-description = "Packs an OpenRuntime app into one .ort file, and checks and unpacks it again."
+description = "Packs an OmniRuntime app into one .omni file, and checks and unpacks it again."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,4 +1,4 @@
-//! `omnirt`: create, build, run and check OpenRuntime apps.
+//! `omnirt`: create, build, run and check OmniRuntime apps.
 //!
 //! The commands only read arguments and print results. The work is done by the library
 //! crates.
@@ -25,7 +25,7 @@ use person::TestPerson;
 #[command(
     name = "omnirt",
     version,
-    about = "Create, build, run and check OpenRuntime apps"
+    about = "Create, build, run and check OmniRuntime apps"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -39,18 +39,18 @@ enum Command {
         /// The app's name: lowercase letters, digits and underscores, such as `mess_menu`.
         name: String,
     },
-    /// Check an app folder and pack it into a .ort bundle.
+    /// Check an app folder and pack it into a .omni bundle.
     Build {
         /// The app folder, with app.toml in it.
         #[arg(default_value = ".")]
         app: PathBuf,
-        /// Where to write the bundle. Defaults to NAME-VERSION.ort in the app folder.
+        /// Where to write the bundle. Defaults to NAME-VERSION.omni in the app folder.
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Run an app from a .ort bundle or an app folder.
+    /// Run an app from a .omni bundle or an app folder.
     Run {
-        /// A .ort bundle, or an app folder with app.toml in it.
+        /// A .omni bundle, or an app folder with app.toml in it.
         #[arg(default_value = ".")]
         app: PathBuf,
         /// Allow a capability the app asks for, e.g. `--grant storage` or
@@ -71,9 +71,9 @@ enum Command {
         #[arg(short, long)]
         quiet: bool,
     },
-    /// Check a .ort bundle or an app folder without running it.
+    /// Check a .omni bundle or an app folder without running it.
     Verify {
-        /// A .ort bundle, or an app folder with app.toml in it.
+        /// A .omni bundle, or an app folder with app.toml in it.
         #[arg(default_value = ".")]
         app: PathBuf,
     },

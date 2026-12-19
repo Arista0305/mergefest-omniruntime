@@ -28,11 +28,11 @@ The app is `src/lib.rs`, and `app.toml` describes it.
 
 ```sh
 omnirt build
-omnirt verify greeter-0.1.0.ort
-omnirt run greeter-0.1.0.ort
+omnirt verify greeter-0.1.0.omni
+omnirt run greeter-0.1.0.omni
 ```
 
-`build` prints the bundle's digest. Change one byte of the `.ort` file and `verify` refuses it.
+`build` prints the bundle's digest. Change one byte of the `.omni` file and `verify` refuses it.
 
 ## 4. Use storage
 

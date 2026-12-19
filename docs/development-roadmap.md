@@ -1,6 +1,6 @@
 # Development roadmap
 
-OpenRuntime is building v0.1: a small runtime that takes an app from source to a safe, limited run, built to run apps for Omniport later. This page lists what's done and what's still open. Most open items are an issue you can pick up.
+OmniRuntime is building v0.1: a small runtime that takes an app from source to a safe, limited run, built to run apps for Omniport later. This page lists what's done and what's still open. Most open items are an issue you can pick up.
 
 ## Done
 
@@ -42,7 +42,7 @@ OpenRuntime is building v0.1: a small runtime that takes an app from source to a
 
 ## Omniport
 
-Done once OpenRuntime is connected to Omniport, not before.
+Done once OmniRuntime is connected to Omniport, not before.
 
 - More data points, such as `student.enrolment_number` and `person.roles`
 - Omniport running `omnirt` and passing the logged-in person and the grants
@@ -62,4 +62,4 @@ These need a proposal before any code:
 - Running anything other than WebAssembly
 - Hosting, accounts or billing: those belong to Omniport
 - Logging people in or checking who they are: that is Omniport's job
-- Being a general runtime for any platform: OpenRuntime is built for Omniport
+- Being a general runtime for any platform: OmniRuntime is built for Omniport

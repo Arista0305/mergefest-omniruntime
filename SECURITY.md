@@ -1,6 +1,6 @@
 # Security
 
-OpenRuntime's job is to run code its users didn't write without letting that code do harm. A way around that is a security problem.
+OmniRuntime's job is to run code its users didn't write without letting that code do harm. A way around that is a security problem.
 
 ## What counts
 
