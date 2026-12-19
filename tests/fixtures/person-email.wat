@@ -1,7 +1,7 @@
-;; Asks openrt for the data point "person.email", which openrt doesn't support yet.
+;; Asks omnirt for the data point "person.email", which omnirt doesn't support yet.
 (module
-  (import "openrt" "log" (func $log (param i32 i32)))
-  (import "openrt" "data_point_get" (func $get (param i32 i32 i32 i32) (result i32)))
+  (import "omnirt" "log" (func $log (param i32 i32)))
+  (import "omnirt" "data_point_get" (func $get (param i32 i32 i32 i32) (result i32)))
   (memory (export "memory") 1)
   (data (i32.const 0) "person.email")
   (data (i32.const 32) "got an answer")

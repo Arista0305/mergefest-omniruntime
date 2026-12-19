@@ -1,15 +1,15 @@
-//! Runs the real `openrt` command, as a user would.
+//! Runs the real `omnirt` command, as a user would.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-fn openrt(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_openrt"))
+fn omnirt(dir: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_omnirt"))
         .args(args)
         .current_dir(dir)
         .output()
-        .expect("openrt runs")
+        .expect("omnirt runs")
 }
 
 fn stdout(output: &Output) -> String {
@@ -43,14 +43,14 @@ fn build_verify_and_run_hello_world() {
     let dir = tempfile::tempdir().unwrap();
     make_app(dir.path(), "hello_world", "hello", "");
 
-    let built = openrt(dir.path(), &["build", "hello_world"]);
+    let built = omnirt(dir.path(), &["build", "hello_world"]);
     assert!(built.status.success(), "{}", stderr(&built));
     let bundle = "hello_world/hello_world-0.1.0.ort";
 
-    let verified = openrt(dir.path(), &["verify", bundle]);
+    let verified = omnirt(dir.path(), &["verify", bundle]);
     assert!(verified.status.success(), "{}", stderr(&verified));
 
-    let ran = openrt(dir.path(), &["run", "--quiet", bundle]);
+    let ran = omnirt(dir.path(), &["run", "--quiet", bundle]);
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(stdout(&ran), "Hello from OpenRuntime!\n");
 }
@@ -58,15 +58,15 @@ fn build_verify_and_run_hello_world() {
 #[test]
 fn new_creates_an_app_with_a_valid_manifest() {
     let dir = tempfile::tempdir().unwrap();
-    let created = openrt(dir.path(), &["new", "my_app"]);
+    let created = omnirt(dir.path(), &["new", "my_app"]);
     assert!(created.status.success(), "{}", stderr(&created));
 
-    let manifest = openrt_manifest::Manifest::from_path(dir.path().join("my_app/app.toml"));
+    let manifest = omnirt_manifest::Manifest::from_path(dir.path().join("my_app/app.toml"));
     assert_eq!(manifest.unwrap().name, "my_app");
     assert!(dir.path().join("my_app/src/lib.rs").is_file());
 
     // Omniport app names can't have hyphens.
-    let refused = openrt(dir.path(), &["new", "my-app"]);
+    let refused = omnirt(dir.path(), &["new", "my-app"]);
     assert!(!refused.status.success());
     assert!(
         stderr(&refused).contains("underscores"),
@@ -87,7 +87,7 @@ fn an_app_reads_the_test_persons_name_only_when_granted() {
     )
     .unwrap();
 
-    let granted = openrt(
+    let granted = omnirt(
         dir.path(),
         &[
             "run",
@@ -102,7 +102,7 @@ fn an_app_reads_the_test_persons_name_only_when_granted() {
     assert_eq!(stdout(&granted), "Rahul Sharma\n");
     assert!(stderr(&granted).contains("Ran as Rahul Sharma (test person)"));
 
-    let as_student = openrt(
+    let as_student = omnirt(
         dir.path(),
         &[
             "run",
@@ -117,7 +117,7 @@ fn an_app_reads_the_test_persons_name_only_when_granted() {
     assert!(as_student.status.success(), "{}", stderr(&as_student));
     assert_eq!(stdout(&as_student), "Test Student\n");
 
-    let refused = openrt(dir.path(), &["run", "mess_menu", "--person", "person.toml"]);
+    let refused = omnirt(dir.path(), &["run", "mess_menu", "--person", "person.toml"]);
     assert!(!refused.status.success());
     assert!(stdout(&refused).is_empty());
     assert!(
@@ -132,7 +132,7 @@ fn an_app_that_doesnt_ask_for_a_data_point_is_told_how_to() {
     let dir = tempfile::tempdir().unwrap();
     make_app(dir.path(), "mess_menu", "person-name", "");
 
-    let refused = openrt(
+    let refused = omnirt(
         dir.path(),
         &[
             "run",
@@ -162,7 +162,7 @@ fn a_missing_or_malformed_person_file_is_refused() {
         ("missing.toml", "couldn't read the person file missing.toml"),
         ("no-name.toml", "full_name"),
     ] {
-        let ran = openrt(
+        let ran = omnirt(
             dir.path(),
             &[
                 "run",
@@ -182,7 +182,7 @@ fn a_missing_or_malformed_person_file_is_refused() {
 #[test]
 fn an_unknown_data_point_cant_be_granted() {
     let dir = tempfile::tempdir().unwrap();
-    let ran = openrt(dir.path(), &["run", "--grant", "person.email"]);
+    let ran = omnirt(dir.path(), &["run", "--grant", "person.email"]);
     assert!(!ran.status.success());
     assert!(
         stderr(&ran).contains("unknown capability `person.email`"),

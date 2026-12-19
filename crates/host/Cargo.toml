@@ -1,5 +1,5 @@
 [package]
-name = "openrt-host"
+name = "omnirt-host"
 description = "What OpenRuntime apps can call: host functions, the capability checks that guard them, and storage."
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-openrt-manifest.workspace = true
+omnirt-manifest.workspace = true
 thiserror.workspace = true
 wasmtime.workspace = true
 

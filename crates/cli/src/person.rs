@@ -1,4 +1,4 @@
-//! The made-up person `openrt run` runs an app as, for testing: `--person person.toml` or
+//! The made-up person `omnirt run` runs an app as, for testing: `--person person.toml` or
 //! `--as student`.
 //!
 //! This is for development only. Anyone can write any name in a file, so nothing here
@@ -9,7 +9,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use clap::ValueEnum;
-use openrt_host::Person;
+use omnirt_host::Person;
 use serde::Deserialize;
 
 /// `person.toml` exactly as written.

@@ -1,6 +1,6 @@
 [package]
-name = "openrt-cli"
-description = "openrt: create, build, run and verify OpenRuntime apps."
+name = "omnirt-cli"
+description = "omnirt: create, build, run and verify OpenRuntime apps."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,16 +8,16 @@ license.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "openrt"
+name = "omnirt"
 path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
-openrt-bundle.workspace = true
-openrt-host.workspace = true
-openrt-manifest.workspace = true
-openrt-runtime.workspace = true
+omnirt-bundle.workspace = true
+omnirt-host.workspace = true
+omnirt-manifest.workspace = true
+omnirt-runtime.workspace = true
 serde.workspace = true
 toml.workspace = true
 

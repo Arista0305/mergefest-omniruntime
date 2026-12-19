@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use openrt_host::Storage;
+use omnirt_host::Storage;
 
 use crate::support::{Logs, bundle, bundle_of, load, storage, wasm};
 

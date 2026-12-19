@@ -130,7 +130,7 @@ impl EpochTicker {
     pub(crate) fn start(engine: &Engine) -> std::io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let thread = std::thread::Builder::new()
-            .name("openrt-epoch".into())
+            .name("omnirt-epoch".into())
             .spawn({
                 let stop = stop.clone();
                 let engine = engine.clone();

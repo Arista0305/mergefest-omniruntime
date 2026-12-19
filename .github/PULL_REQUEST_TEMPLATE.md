@@ -1,4 +1,4 @@
-<!-- Title: say what this PR does, e.g. "Add an openrt inspect command". It becomes the commit message, so leave out issue numbers and prefixes like "feat:". -->
+<!-- Title: say what this PR does, e.g. "Add an omnirt inspect command". It becomes the commit message, so leave out issue numbers and prefixes like "feat:". -->
 
 Closes #
 

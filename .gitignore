@@ -2,9 +2,9 @@
 target/
 **/*.rs.bk
 
-# Bundles and app data made by openrt
+# Bundles and app data made by omnirt
 *.ort
-.openrt/
+.omnirt/
 
 # IDEs and editors
 .idea/

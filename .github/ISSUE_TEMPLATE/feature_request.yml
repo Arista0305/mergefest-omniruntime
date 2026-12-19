@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest something openrt should do.
+description: Suggest something omnirt should do.
 body:
   - type: textarea
     id: problem
@@ -11,7 +11,7 @@ body:
   - type: textarea
     id: idea
     attributes:
-      label: How could openrt help?
+      label: How could omnirt help?
       description: Your idea. If it adds a host function or a manifest field, sketch it.
   - type: textarea
     id: security

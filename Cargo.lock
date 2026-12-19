@@ -726,6 +726,71 @@ dependencies = [
 ]
 
 [[package]]
+name = "omnirt-bundle"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "omnirt-manifest",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "omnirt-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "omnirt-bundle",
+ "omnirt-host",
+ "omnirt-manifest",
+ "omnirt-runtime",
+ "serde",
+ "tempfile",
+ "toml",
+ "wat",
+]
+
+[[package]]
+name = "omnirt-guest"
+version = "0.1.0"
+
+[[package]]
+name = "omnirt-host"
+version = "0.1.0"
+dependencies = [
+ "omnirt-manifest",
+ "thiserror",
+ "wasmtime",
+ "wat",
+]
+
+[[package]]
+name = "omnirt-manifest"
+version = "0.1.0"
+dependencies = [
+ "semver",
+ "serde",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "omnirt-runtime"
+version = "0.1.0"
+dependencies = [
+ "omnirt-bundle",
+ "omnirt-host",
+ "omnirt-manifest",
+ "thiserror",
+ "wasmtime",
+ "wat",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -736,71 +801,6 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
-
-[[package]]
-name = "openrt-bundle"
-version = "0.1.0"
-dependencies = [
- "blake3",
- "openrt-manifest",
- "serde",
- "serde_json",
- "tar",
- "tempfile",
- "thiserror",
-]
-
-[[package]]
-name = "openrt-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "openrt-bundle",
- "openrt-host",
- "openrt-manifest",
- "openrt-runtime",
- "serde",
- "tempfile",
- "toml",
- "wat",
-]
-
-[[package]]
-name = "openrt-guest"
-version = "0.1.0"
-
-[[package]]
-name = "openrt-host"
-version = "0.1.0"
-dependencies = [
- "openrt-manifest",
- "thiserror",
- "wasmtime",
- "wat",
-]
-
-[[package]]
-name = "openrt-manifest"
-version = "0.1.0"
-dependencies = [
- "semver",
- "serde",
- "thiserror",
- "toml",
-]
-
-[[package]]
-name = "openrt-runtime"
-version = "0.1.0"
-dependencies = [
- "openrt-bundle",
- "openrt-host",
- "openrt-manifest",
- "thiserror",
- "wasmtime",
- "wat",
-]
 
 [[package]]
 name = "pin-project-lite"

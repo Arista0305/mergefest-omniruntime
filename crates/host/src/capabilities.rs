@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use openrt_manifest::Capability;
+use omnirt_manifest::Capability;
 
 /// The capabilities an app may use for one run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -64,6 +64,6 @@ impl fmt::Display for Grants {
 pub struct CapabilityDenied {
     /// The capability that was missing.
     pub capability: Capability,
-    /// The host function that was called, e.g. `openrt.storage_get`.
+    /// The host function that was called, e.g. `omnirt.storage_get`.
     pub function: &'static str,
 }

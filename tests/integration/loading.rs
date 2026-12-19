@@ -1,10 +1,10 @@
 //! What the runtime refuses to load.
 
-use openrt_runtime::LoadError;
+use omnirt_runtime::LoadError;
 
 use crate::support::{bundle, bundle_of, load};
 
-fn load_wat(wat: &str) -> Result<openrt_runtime::App, LoadError> {
+fn load_wat(wat: &str) -> Result<omnirt_runtime::App, LoadError> {
     load(&bundle_of("test_app", wat::parse_str(wat).unwrap(), ""))
 }
 
@@ -13,7 +13,7 @@ fn wasi_and_other_unknown_imports_are_refused() {
     let err = load(&bundle("wasi", "")).err().unwrap();
     assert!(matches!(err, LoadError::UnknownImport { .. }), "{err}");
 
-    let err = load_wat(r#"(module (import "openrt" "open_socket" (func)) (func (export "run")))"#)
+    let err = load_wat(r#"(module (import "omnirt" "open_socket" (func)) (func (export "run")))"#)
         .err()
         .unwrap();
     assert!(matches!(err, LoadError::UnknownImport { .. }), "{err}");
@@ -22,7 +22,7 @@ fn wasi_and_other_unknown_imports_are_refused() {
 #[test]
 fn host_functions_must_have_the_right_type() {
     let err = load_wat(
-        r#"(module (import "openrt" "log" (func (param i64)))
+        r#"(module (import "omnirt" "log" (func (param i64)))
                    (memory (export "memory") 1) (func (export "run")))"#,
     )
     .err()

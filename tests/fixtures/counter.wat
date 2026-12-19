@@ -1,9 +1,9 @@
 ;; Keeps a run count in storage under "count", as one ASCII digit, and logs "count: N".
 ;; Counts up to 9, which is enough for tests.
 (module
-  (import "openrt" "log" (func $log (param i32 i32)))
-  (import "openrt" "storage_get" (func $get (param i32 i32 i32 i32) (result i32)))
-  (import "openrt" "storage_set" (func $set (param i32 i32 i32 i32) (result i32)))
+  (import "omnirt" "log" (func $log (param i32 i32)))
+  (import "omnirt" "storage_get" (func $get (param i32 i32 i32 i32) (result i32)))
+  (import "omnirt" "storage_set" (func $set (param i32 i32 i32 i32) (result i32)))
   (memory (export "memory") 1)
   (data (i32.const 0) "count")
   (data (i32.const 32) "count: 0")

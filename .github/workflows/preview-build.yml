@@ -38,24 +38,24 @@ jobs:
             examples/mess-menu
             examples/simple-counter
 
-      - name: Build openrt and the example bundles
+      - name: Build omnirt and the example bundles
         run: |
-          cargo build --release -p openrt-cli
+          cargo build --release -p omnirt-cli
           mkdir -p preview/try
-          cp target/release/openrt preview/try/
+          cp target/release/omnirt preview/try/
           for app in examples/*/; do
             (cd "$app" && cargo build --target wasm32-unknown-unknown --release)
-            ./target/release/openrt build "$app"
+            ./target/release/omnirt build "$app"
             mv "$app"*.ort preview/try/
           done
           cp examples/mess-menu/person.toml preview/try/
-          ./target/release/openrt run --quiet preview/try/hello_world-0.1.0.ort
+          ./target/release/omnirt run --quiet preview/try/hello_world-0.1.0.ort
 
-      - name: Upload openrt and the bundles
+      - name: Upload omnirt and the bundles
         id: upload
         uses: actions/upload-artifact@v7
         with:
-          name: openrt-pr-${{ github.event.pull_request.number }}
+          name: omnirt-pr-${{ github.event.pull_request.number }}
           path: preview/try
           retention-days: 7
 

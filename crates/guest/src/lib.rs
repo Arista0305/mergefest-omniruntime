@@ -5,18 +5,18 @@
 //! ```ignore
 //! #[unsafe(no_mangle)]
 //! pub extern "C" fn run() {
-//!     openrt_guest::log("Hello from OpenRuntime!");
+//!     omnirt_guest::log("Hello from OpenRuntime!");
 //! }
 //! ```
 //!
-//! This crate wraps the `openrt` host functions in safe Rust. On targets other than
+//! This crate wraps the `omnirt` host functions in safe Rust. On targets other than
 //! `wasm32` it still compiles, so the rest of an app can be tested with `cargo test`, but
 //! calling these functions there panics.
 
 /// The raw host functions. Use the safe wrappers below instead.
 mod sys {
     #[cfg(target_arch = "wasm32")]
-    #[link(wasm_import_module = "openrt")]
+    #[link(wasm_import_module = "omnirt")]
     unsafe extern "C" {
         pub fn log(ptr: *const u8, len: usize);
         pub fn storage_get(key: *const u8, key_len: usize, buf: *mut u8, buf_len: usize) -> i32;
@@ -37,7 +37,7 @@ mod sys {
     #[cfg(not(target_arch = "wasm32"))]
     mod outside {
         fn outside() -> ! {
-            panic!("openrt-guest functions only work inside an app running on openrt")
+            panic!("omnirt-guest functions only work inside an app running on omnirt")
         }
         pub unsafe fn log(_: *const u8, _: usize) {
             outside()
@@ -127,8 +127,8 @@ pub mod storage {
 /// for it.
 ///
 /// The app must list the data point in `data_points = [...]` under `[capabilities]` in
-/// `app.toml`, and the host must grant it (`openrt run --grant person.full_name`).
-/// Otherwise the call stops the app, as it does for a data point openrt doesn't support.
+/// `app.toml`, and the host must grant it (`omnirt run --grant person.full_name`).
+/// Otherwise the call stops the app, as it does for a data point omnirt doesn't support.
 pub fn data_point(name: &str) -> Option<String> {
     let mut buf = vec![0u8; 64];
     loop {

@@ -1,8 +1,8 @@
-;; Asks openrt for the data point "person.full_name" and logs it, or logs "no name" if the
+;; Asks omnirt for the data point "person.full_name" and logs it, or logs "no name" if the
 ;; run has no person. The same thing examples/mess-menu does, written by hand.
 (module
-  (import "openrt" "log" (func $log (param i32 i32)))
-  (import "openrt" "data_point_get" (func $get (param i32 i32 i32 i32) (result i32)))
+  (import "omnirt" "log" (func $log (param i32 i32)))
+  (import "omnirt" "data_point_get" (func $get (param i32 i32 i32 i32) (result i32)))
   (memory (export "memory") 1)
   (data (i32.const 0) "person.full_name")
   (data (i32.const 32) "no name")

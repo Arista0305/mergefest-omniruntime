@@ -1,4 +1,4 @@
-//! `openrt`: create, build, run and check OpenRuntime apps.
+//! `omnirt`: create, build, run and check OpenRuntime apps.
 //!
 //! The commands only read arguments and print results. The work is done by the library
 //! crates.
@@ -11,10 +11,10 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
-use openrt_bundle::Bundle;
-use openrt_host::{ExecutionContext, Storage};
-use openrt_manifest::Capability;
-use openrt_runtime::{App, RunError, RunOptions, Runtime};
+use omnirt_bundle::Bundle;
+use omnirt_host::{ExecutionContext, Storage};
+use omnirt_manifest::Capability;
+use omnirt_runtime::{App, RunError, RunOptions, Runtime};
 
 mod person;
 mod template;
@@ -23,7 +23,7 @@ use person::TestPerson;
 
 #[derive(Parser)]
 #[command(
-    name = "openrt",
+    name = "omnirt",
     version,
     about = "Create, build, run and check OpenRuntime apps"
 )]
@@ -104,12 +104,12 @@ fn main() -> ExitCode {
 }
 
 fn new(name: &str) -> Result<()> {
-    openrt_manifest::check_name(name).map_err(anyhow::Error::msg)?;
+    omnirt_manifest::check_name(name).map_err(anyhow::Error::msg)?;
     template::create(Path::new(name), name)?;
     println!("Created {name}. Next:");
     println!("  cd {name}");
     println!("  cargo build --target wasm32-unknown-unknown --release");
-    println!("  openrt run");
+    println!("  omnirt run");
     Ok(())
 }
 

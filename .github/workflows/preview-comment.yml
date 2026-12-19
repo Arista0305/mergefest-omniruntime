@@ -65,18 +65,18 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const number = Number(process.env.PR_NUMBER);
-            const marker = '<!-- openrt-preview -->';
+            const marker = '<!-- omnirt-preview -->';
             const body = [
               marker,
-              `**Try it:** [openrt-pr-${number}](${process.env.ARTIFACT_URL}), built from ${process.env.HEAD_SHA.slice(0, 7)}.`,
+              `**Try it:** [omnirt-pr-${number}](${process.env.ARTIFACT_URL}), built from ${process.env.HEAD_SHA.slice(0, 7)}.`,
               '',
-              'It holds `openrt` for Linux x86-64, the example bundles and a test person. Unzip it, then:',
+              'It holds `omnirt` for Linux x86-64, the example bundles and a test person. Unzip it, then:',
               '',
               '```sh',
-              'chmod +x openrt',
-              './openrt run hello_world-0.1.0.ort',
-              './openrt run --grant storage --repeat 3 simple_counter-0.1.0.ort',
-              './openrt run --person person.toml --grant person.full_name mess_menu-0.1.0.ort',
+              'chmod +x omnirt',
+              './omnirt run hello_world-0.1.0.ort',
+              './omnirt run --grant storage --repeat 3 simple_counter-0.1.0.ort',
+              './omnirt run --person person.toml --grant person.full_name mess_menu-0.1.0.ort',
               '```',
               '',
               'You need to be signed in to GitHub to download it. It is kept for 7 days.',

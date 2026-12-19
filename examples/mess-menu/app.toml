@@ -15,5 +15,5 @@ timeout_ms = 1000
 
 [capabilities]
 # Data points about the person using the app, by their Omniport names. Asking isn't
-# enough: run it with `openrt run --person person.toml --grant person.full_name`.
+# enough: run it with `omnirt run --person person.toml --grant person.full_name`.
 data_points = ["person.full_name"]

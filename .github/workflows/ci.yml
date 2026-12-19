@@ -73,35 +73,35 @@ jobs:
 
       - name: Build the examples and run them end to end
         run: |
-          cargo build -p openrt-cli
-          openrt="$PWD/target/debug/openrt"
+          cargo build -p omnirt-cli
+          omnirt="$PWD/target/debug/omnirt"
 
           for app in examples/*/; do
             (cd "$app" && cargo build --target wasm32-unknown-unknown --release)
           done
 
           cd examples/hello-world
-          "$openrt" build
-          "$openrt" verify hello_world-0.1.0.ort
-          output="$("$openrt" run --quiet hello_world-0.1.0.ort)"
+          "$omnirt" build
+          "$omnirt" verify hello_world-0.1.0.ort
+          output="$("$omnirt" run --quiet hello_world-0.1.0.ort)"
           echo "$output"
           test "$output" = "Hello from OpenRuntime!"
 
           cd ../simple-counter
-          if "$openrt" run --quiet; then
+          if "$omnirt" run --quiet; then
             echo "::error::simple-counter ran without being granted storage"
             exit 1
           fi
-          output="$("$openrt" run --quiet --grant storage --repeat 2)"
+          output="$("$omnirt" run --quiet --grant storage --repeat 2)"
           echo "$output"
           test "$output" = "$(printf 'This app has run 1 time.\nThis app has run 2 times.')"
 
           cd ../mess-menu
-          if "$openrt" run --quiet --person person.toml; then
+          if "$omnirt" run --quiet --person person.toml; then
             echo "::error::mess-menu read the person's name without being granted person.full_name"
             exit 1
           fi
-          output="$("$openrt" run --quiet --person person.toml --grant person.full_name)"
+          output="$("$omnirt" run --quiet --person person.toml --grant person.full_name)"
           echo "$output"
           test "$(echo "$output" | head -n 1)" = "Hello, Rahul Sharma!"
 

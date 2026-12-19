@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
-use openrt_bundle::Bundle;
-use openrt_host::{ExecutionContext, Storage};
-use openrt_manifest::Capability;
-use openrt_runtime::{App, LoadError, RunOptions, Runtime};
+use omnirt_bundle::Bundle;
+use omnirt_host::{ExecutionContext, Storage};
+use omnirt_manifest::Capability;
+use omnirt_runtime::{App, LoadError, RunOptions, Runtime};
 
 /// The binary module for `tests/fixtures/<name>.wat`.
 pub fn wasm(name: &str) -> Vec<u8> {

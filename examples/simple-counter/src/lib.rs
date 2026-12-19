@@ -1,9 +1,9 @@
 //! Counts how many times it has run. Shows the storage capability: the count lives in the
 //! app's own storage, which no other app can read.
 
-use openrt_guest::{log, storage};
+use omnirt_guest::{log, storage};
 
-/// openrt calls this when the app runs.
+/// omnirt calls this when the app runs.
 #[unsafe(no_mangle)]
 pub extern "C" fn run() {
     // The count is stored as text, e.g. "3". Nothing stored yet means no runs yet.

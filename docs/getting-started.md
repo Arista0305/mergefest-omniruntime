@@ -14,10 +14,10 @@ cargo install --path crates/cli
 ## 2. Make an app
 
 ```sh
-openrt new greeter
+omnirt new greeter
 cd greeter
 cargo build --target wasm32-unknown-unknown --release
-openrt run
+omnirt run
 ```
 
 It prints `Hello from greeter!`, then a summary of the run: how long it took, how much fuel it used, and what it was allowed to do. `--quiet` leaves the summary out.
@@ -27,9 +27,9 @@ The app is `src/lib.rs`, and `app.toml` describes it.
 ## 3. Bundle it
 
 ```sh
-openrt build
-openrt verify greeter-0.1.0.ort
-openrt run greeter-0.1.0.ort
+omnirt build
+omnirt verify greeter-0.1.0.ort
+omnirt run greeter-0.1.0.ort
 ```
 
 `build` prints the bundle's digest. Change one byte of the `.ort` file and `verify` refuses it.
@@ -39,7 +39,7 @@ openrt run greeter-0.1.0.ort
 Change `src/lib.rs` to count its runs:
 
 ```rust
-use openrt_guest::{log, storage};
+use omnirt_guest::{log, storage};
 
 #[unsafe(no_mangle)]
 pub extern "C" fn run() {
@@ -53,10 +53,10 @@ pub extern "C" fn run() {
 }
 ```
 
-Rebuild and run it. The app is stopped as soon as it touches storage, and openrt tells you why: `app.toml` doesn't ask for storage. Set `storage = true` under `[capabilities]` and try again. It's still stopped, because asking isn't enough. Whoever runs the app decides:
+Rebuild and run it. The app is stopped as soon as it touches storage, and omnirt tells you why: `app.toml` doesn't ask for storage. Set `storage = true` under `[capabilities]` and try again. It's still stopped, because asking isn't enough. Whoever runs the app decides:
 
 ```sh
-openrt run --grant storage --repeat 3
+omnirt run --grant storage --repeat 3
 ```
 
 It counts 1, 2, 3. Each run starts with fresh memory, so the count can only come from storage.
@@ -73,19 +73,19 @@ data_points = ["person.full_name"]
 and read it in `src/lib.rs`:
 
 ```rust
-match openrt_guest::person::full_name() {
-    Some(name) => openrt_guest::log(&format!("Hello, {name}!")),
-    None => openrt_guest::log("Hello!"),
+match omnirt_guest::person::full_name() {
+    Some(name) => omnirt_guest::log(&format!("Hello, {name}!")),
+    None => omnirt_guest::log("Hello!"),
 }
 ```
 
-There's no Omniport to say who you are, so give openrt a test person, and grant the data point:
+There's no Omniport to say who you are, so give omnirt a test person, and grant the data point:
 
 ```sh
-openrt run --as student --grant person.full_name
+omnirt run --as student --grant person.full_name
 ```
 
-It prints `Hello, Test Student!`. Without `--grant person.full_name`, the app is stopped as soon as it asks. `examples/mess-menu` does the same with a person file, `openrt run --person person.toml --grant person.full_name`.
+It prints `Hello, Test Student!`. Without `--grant person.full_name`, the app is stopped as soon as it asks. `examples/mess-menu` does the same with a person file, `omnirt run --person person.toml --grant person.full_name`.
 
 ## 6. Hit a limit
 

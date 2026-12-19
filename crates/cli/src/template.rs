@@ -1,11 +1,11 @@
-//! The files `openrt new` creates.
+//! The files `omnirt new` creates.
 
 use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
-/// Where apps get `openrt-guest` from until it is published on crates.io.
+/// Where apps get `omnirt-guest` from until it is published on crates.io.
 const GUEST_GIT: &str = "https://github.com/IMGIITRoorkee/mergefest-omniruntime";
 
 /// The template files, with `{name}` and `{crate_name}` to fill in.
@@ -46,7 +46,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-openrt-guest = { git = "{guest_git}" }
+omnirt-guest = { git = "{guest_git}" }
 
 [profile.release]
 opt-level = "s"
@@ -61,14 +61,14 @@ strip = true
         "src/lib.rs",
         r#"//! {name}: an OpenRuntime app.
 
-/// openrt calls this when the app runs.
+/// omnirt calls this when the app runs.
 #[unsafe(no_mangle)]
 pub extern "C" fn run() {
-    openrt_guest::log("Hello from {name}!");
+    omnirt_guest::log("Hello from {name}!");
 }
 "#,
     ),
-    (".gitignore", "target/\n*.ort\n.openrt/\n"),
+    (".gitignore", "target/\n*.ort\n.omnirt/\n"),
     (
         "README.md",
         r#"# {name}
@@ -78,8 +78,8 @@ An app for [OpenRuntime]({guest_git}).
 ```sh
 rustup target add wasm32-unknown-unknown   # once
 cargo build --target wasm32-unknown-unknown --release
-openrt run      # run it
-openrt build    # pack it into {name}-0.1.0.ort
+omnirt run      # run it
+omnirt build    # pack it into {name}-0.1.0.ort
 ```
 "#,
     ),

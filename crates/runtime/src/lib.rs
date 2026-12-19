@@ -1,8 +1,8 @@
 //! Loads apps and runs them.
 //!
 //! ```no_run
-//! use openrt_bundle::Bundle;
-//! use openrt_runtime::{RunOptions, Runtime};
+//! use omnirt_bundle::Bundle;
+//! use omnirt_runtime::{RunOptions, Runtime};
 //!
 //! let runtime = Runtime::new()?;
 //! let bundle = Bundle::read_path("hello_world-0.1.0.ort")?;
@@ -20,11 +20,11 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use openrt_bundle::Bundle;
-use openrt_host::{
+use omnirt_bundle::Bundle;
+use omnirt_host::{
     CapabilityDenied, ExecutionContext, Grants, HostError, HostState, LogSink, Storage,
 };
-use openrt_manifest::{Capability, Manifest};
+use omnirt_manifest::{Capability, Manifest};
 use wasmtime::{Engine, ExternType, InstancePre, Linker, Module, Store, Trap};
 
 mod sandbox;
@@ -32,7 +32,7 @@ mod sandbox;
 use sandbox::{EpochTicker, MemoryLimiter};
 pub use sandbox::{LimitExceeded, Limits};
 
-/// The function every app exports. openrt calls it once per run.
+/// The function every app exports. omnirt calls it once per run.
 pub const ENTRY_EXPORT: &str = "run";
 
 /// The runtime couldn't start.
@@ -48,7 +48,7 @@ pub enum LoadError {
     InvalidModule(String),
     /// The module imports something the host doesn't offer.
     #[error(
-        "the module imports `{module}.{name}`, which openrt doesn't offer (see docs/application-format.md)"
+        "the module imports `{module}.{name}`, which omnirt doesn't offer (see docs/application-format.md)"
     )]
     UnknownImport {
         /// The import module.
@@ -57,7 +57,7 @@ pub enum LoadError {
         name: String,
     },
     /// The module imports a host function with the wrong type.
-    #[error("the module imports `openrt.{name}` with the wrong type: it should be {expected}")]
+    #[error("the module imports `omnirt.{name}` with the wrong type: it should be {expected}")]
     WrongImportType {
         /// The function.
         name: String,
@@ -157,8 +157,8 @@ impl Runtime {
         // Every import must be a host function, with the right type.
         let mut uses_host = false;
         for import in module.imports() {
-            let function = openrt_host::function(import.name())
-                .filter(|_| import.module() == openrt_host::MODULE)
+            let function = omnirt_host::function(import.name())
+                .filter(|_| import.module() == omnirt_host::MODULE)
                 .ok_or_else(|| LoadError::UnknownImport {
                     module: import.module().to_owned(),
                     name: import.name().to_owned(),
@@ -189,7 +189,7 @@ impl Runtime {
         }
 
         let mut linker = Linker::new(&self.engine);
-        openrt_host::add_to_linker(&mut linker, |data: &mut RunData| &mut data.host)
+        omnirt_host::add_to_linker(&mut linker, |data: &mut RunData| &mut data.host)
             .and_then(|()| linker.instantiate_pre(&module))
             .map(|pre| App {
                 engine: self.engine.clone(),

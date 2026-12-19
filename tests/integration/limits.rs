@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-use openrt_host::Storage;
-use openrt_runtime::{LimitExceeded, RunError};
+use omnirt_host::Storage;
+use omnirt_runtime::{LimitExceeded, RunError};
 
 use crate::support::{Logs, bundle, load};
 

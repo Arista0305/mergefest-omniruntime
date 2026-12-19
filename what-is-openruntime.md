@@ -62,7 +62,7 @@ The platform remains responsible for its own services and data. OpenRuntime cont
 | Capabilities | Permissions that must be requested by an application and explicitly granted by its host. |
 | Data points | Information about the person using the app, such as their name. Each one is a separate capability, named as Omniport names it. |
 | Isolated execution | Each run receives its own execution instance. |
-| The `openrt` command | Provides commands to create, build, verify and run applications. |
+| The `omnirt` command | Provides commands to create, build, verify and run applications. |
 
 ## Example: An application that wants storage
 
@@ -82,15 +82,15 @@ The person or platform running the application must explicitly allow it.
 Without permission:
 
 ```console
-$ openrt run
-error: the app called `openrt.storage_get`, which needs the `storage` capability, but it was not granted
+$ omnirt run
+error: the app called `omnirt.storage_get`, which needs the `storage` capability, but it was not granted
 If you trust this app, allow it with --grant storage
 ```
 
 With permission:
 
 ```console
-$ openrt run --grant storage --repeat 2
+$ omnirt run --grant storage --repeat 2
 This app has run 1 time.
 This app has run 2 times.
 ```
@@ -108,14 +108,14 @@ The mess-menu application would like to greet the student by name. A name is inf
 data_points = ["person.full_name"]
 ```
 
-There is no Omniport connected yet to say who the student is, so for testing, openrt is given a made-up person in a file, `person.toml`. The data point still has to be granted:
+There is no Omniport connected yet to say who the student is, so for testing, omnirt is given a made-up person in a file, `person.toml`. The data point still has to be granted:
 
 ```console
-$ openrt run --person person.toml
-error: the app called `openrt.data_point_get`, which needs the `person.full_name` capability, but it was not granted
+$ omnirt run --person person.toml
+error: the app called `omnirt.data_point_get`, which needs the `person.full_name` capability, but it was not granted
 If you trust this app, allow it with --grant person.full_name
 
-$ openrt run --person person.toml --grant person.full_name
+$ omnirt run --person person.toml --grant person.full_name
 Hello, Rahul Sharma!
 Today's menu: poha for breakfast, rajma chawal for lunch, paneer and roti for dinner.
 ```
@@ -137,7 +137,7 @@ OpenRuntime gives the application a fixed computation budget called fuel.
 When the application uses all its fuel, execution stops:
 
 ```console
-$ openrt run
+$ omnirt run
 error: fuel limit exceeded: the app used all 1000000000 units of fuel
 ```
 
@@ -217,7 +217,7 @@ It is important to be clear about the current limitations. OpenRuntime is not ye
 | Filesystem | Applications cannot directly read or write host files. |
 | Persistent storage | Storage is currently kept in memory and is lost when the runtime exits. |
 | Signed bundles | Hashes detect changes to bundle contents, but do not establish who created the bundle. |
-| Real platform identity | The person an app runs as is a made-up test person given on the command line. There is no live Omniport identity integration yet, and openrt does not check who anyone is. |
+| Real platform identity | The person an app runs as is a made-up test person given on the command line. There is no live Omniport identity integration yet, and omnirt does not check who anyone is. |
 | Hosting and application management | A complete application gateway, dashboard and deployment system are outside the current v0.1 scope. |
 
 The [roadmap](docs/development-roadmap.md) and open issues describe which of these features are planned.

@@ -3,12 +3,12 @@
 version = 4
 
 [[package]]
-name = "openrt-guest"
+name = "omnirt-guest"
 version = "0.1.0"
 
 [[package]]
 name = "simple_counter"
 version = "0.1.0"
 dependencies = [
- "openrt-guest",
+ "omnirt-guest",
 ]

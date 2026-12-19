@@ -3,9 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use openrt_host::{ExecutionContext, HostError, Person, Storage};
-use openrt_manifest::Capability;
-use openrt_runtime::RunError;
+use omnirt_host::{ExecutionContext, HostError, Person, Storage};
+use omnirt_manifest::Capability;
+use omnirt_runtime::RunError;
 
 use crate::support::{Logs, bundle, load, storage};
 
@@ -48,7 +48,7 @@ fn a_data_point_needs_both_the_manifest_and_the_host_to_allow_it() {
         match app.run(logs.options_with(allowed, &Storage::new(), rahul())) {
             Err(RunError::CapabilityDenied(denied)) => {
                 assert_eq!(denied.capability, Capability::PersonFullName);
-                assert_eq!(denied.function, "openrt.data_point_get");
+                assert_eq!(denied.function, "omnirt.data_point_get");
             }
             other => panic!("expected the data point to be refused, got {other:?}"),
         }

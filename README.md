@@ -1,9 +1,9 @@
 # OpenRuntime
 
-OpenRuntime runs other people's code safely, and is built to run small apps for [Omniport](https://github.com/IMGIITRoorkee/omniport-backend). An app is a WebAssembly module plus an `app.toml` that says what it is, how much memory and time it may use, and what it would like to be allowed to do. `openrt` packs the app into one file, checks it, and runs it in a sandbox where it can only use what the person running it has allowed.
+OpenRuntime runs other people's code safely, and is built to run small apps for [Omniport](https://github.com/IMGIITRoorkee/omniport-backend). An app is a WebAssembly module plus an `app.toml` that says what it is, how much memory and time it may use, and what it would like to be allowed to do. `omnirt` packs the app into one file, checks it, and runs it in a sandbox where it can only use what the person running it has allowed.
 
 ```console
-$ openrt run hello_world-0.1.0.ort
+$ omnirt run hello_world-0.1.0.ort
 Hello from OpenRuntime!
 ```
 
@@ -29,15 +29,15 @@ cargo install --path crates/cli
 
 cd examples/hello-world
 cargo build --target wasm32-unknown-unknown --release
-openrt run
+omnirt run
 ```
 
 | Command | What it does |
 | --- | --- |
-| `openrt new <name>` | Creates a new Rust app |
-| `openrt build [folder]` | Checks an app and packs it into `<name>-<version>.ort` |
-| `openrt run [bundle or folder]` | Runs an app. `--grant storage` allows storage, `--grant person.full_name` allows a data point, `--person person.toml` or `--as student` runs it as a test person, `--repeat 3` runs it three times |
-| `openrt verify [bundle or folder]` | Checks a bundle or app without running it |
+| `omnirt new <name>` | Creates a new Rust app |
+| `omnirt build [folder]` | Checks an app and packs it into `<name>-<version>.ort` |
+| `omnirt run [bundle or folder]` | Runs an app. `--grant storage` allows storage, `--grant person.full_name` allows a data point, `--person person.toml` or `--as student` runs it as a test person, `--repeat 3` runs it three times |
+| `omnirt verify [bundle or folder]` | Checks a bundle or app without running it |
 
 [docs/getting-started.md](docs/getting-started.md) walks through writing your own app.
 
@@ -49,8 +49,8 @@ openrt run
 | [`bundle`](crates/bundle) | Packs an app into a `.ort` file, and checks and unpacks it |
 | [`runtime`](crates/runtime) | Runs apps with Wasmtime, with memory, fuel and time limits |
 | [`host`](crates/host) | The functions apps can call, the permission checks that guard them, storage, and the execution context (who a run is for) |
-| [`cli`](crates/cli) | The `openrt` command |
-| [`guest`](crates/guest) | Used by apps, not by openrt: Rust wrappers for the host functions |
+| [`cli`](crates/cli) | The `omnirt` command |
+| [`guest`](crates/guest) | Used by apps, not by omnirt: Rust wrappers for the host functions |
 
 [docs/architecture.md](docs/architecture.md) explains how they work together, and [docs/security-model.md](docs/security-model.md) says what the sandbox does and doesn't protect against.
 

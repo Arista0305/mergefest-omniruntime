@@ -1,7 +1,7 @@
 //! What apps can call.
 //!
 //! An app is a WebAssembly module. Everything it can do besides compute comes from the
-//! functions it imports from the `openrt` module, listed in [`FUNCTIONS`]. Nothing else is
+//! functions it imports from the `omnirt` module, listed in [`FUNCTIONS`]. Nothing else is
 //! offered: an app that imports anything else (WASI included) isn't loaded.
 //!
 //! All parameters and results are `i32`. Pointers and lengths point into the app's
@@ -18,7 +18,7 @@
 
 use std::sync::Arc;
 
-use openrt_manifest::Capability;
+use omnirt_manifest::Capability;
 use wasmtime::{Caller, Extern, FuncType, Linker, ValType};
 
 pub mod capabilities;
@@ -30,7 +30,7 @@ pub use context::{ExecutionContext, Person};
 pub use storage::{AppStorage, Storage, StorageError};
 
 /// The import module every host function lives in.
-pub const MODULE: &str = "openrt";
+pub const MODULE: &str = "omnirt";
 
 /// The most log output one run may write, in bytes.
 pub const MAX_LOG_BYTES: usize = 1024 * 1024;
@@ -163,7 +163,7 @@ pub enum HostError {
         function: &'static str,
     },
     /// A log line is not UTF-8 text.
-    #[error("`openrt.log` was given text that is not valid UTF-8")]
+    #[error("`omnirt.log` was given text that is not valid UTF-8")]
     InvalidUtf8,
     /// The run logged more than [`MAX_LOG_BYTES`].
     #[error("the app logged more than {MAX_LOG_BYTES} bytes")]
@@ -171,9 +171,9 @@ pub enum HostError {
     /// Storage was granted, but the host didn't provide any.
     #[error("the app was granted storage, but the host has none to give it")]
     NoStorage,
-    /// The app asked for a data point openrt doesn't support.
+    /// The app asked for a data point omnirt doesn't support.
     #[error(
-        "the app asked `openrt.data_point_get` for `{0}`, which is not a data point openrt supports (supported: {supported})",
+        "the app asked `omnirt.data_point_get` for `{0}`, which is not a data point omnirt supports (supported: {supported})",
         supported = Capability::data_point_names()
     )]
     UnknownDataPoint(String),
@@ -188,7 +188,7 @@ pub fn add_to_linker<T: 'static>(
         MODULE,
         "log",
         move |mut caller: Caller<'_, T>, ptr: i32, len: i32| -> wasmtime::Result<()> {
-            const NAME: &str = "openrt.log";
+            const NAME: &str = "omnirt.log";
             let bytes = read(&mut caller, NAME, ptr, len)?;
             let line = String::from_utf8(bytes).map_err(|_| HostError::InvalidUtf8)?;
             let state = get(caller.data_mut());
@@ -210,7 +210,7 @@ pub fn add_to_linker<T: 'static>(
               buf_ptr: i32,
               buf_len: i32|
               -> wasmtime::Result<i32> {
-            const NAME: &str = "openrt.storage_get";
+            const NAME: &str = "omnirt.storage_get";
             // The capability check comes before anything else.
             let storage = storage(get(caller.data_mut()), NAME)?;
             let key = read(&mut caller, NAME, key_ptr, key_len)?;
@@ -235,7 +235,7 @@ pub fn add_to_linker<T: 'static>(
               value_ptr: i32,
               value_len: i32|
               -> wasmtime::Result<i32> {
-            const NAME: &str = "openrt.storage_set";
+            const NAME: &str = "omnirt.storage_set";
             // The capability check comes before anything else.
             let storage = storage(get(caller.data_mut()), NAME)?;
             let key = read(&mut caller, NAME, key_ptr, key_len)?;
@@ -257,7 +257,7 @@ pub fn add_to_linker<T: 'static>(
               buf_ptr: i32,
               buf_len: i32|
               -> wasmtime::Result<i32> {
-            const NAME: &str = "openrt.data_point_get";
+            const NAME: &str = "omnirt.data_point_get";
             // Which capability is needed depends on the name, so read it first. Reading
             // the app's own memory is safe; nothing about the person is touched until the
             // capability check below has passed.
@@ -347,7 +347,7 @@ mod tests {
     fn pointers_outside_the_apps_memory_are_refused() {
         // Asks the host to log 100 bytes starting 10 bytes before the end of its memory.
         let wat = r#"(module
-            (import "openrt" "log" (func $log (param i32 i32)))
+            (import "omnirt" "log" (func $log (param i32 i32)))
             (memory (export "memory") 1)
             (func (export "run") (call $log (i32.const 65526) (i32.const 100))))"#;
         let engine = Engine::default();

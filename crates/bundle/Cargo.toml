@@ -1,5 +1,5 @@
 [package]
-name = "openrt-bundle"
+name = "omnirt-bundle"
 description = "Packs an OpenRuntime app into one .ort file, and checks and unpacks it again."
 version.workspace = true
 edition.workspace = true
@@ -9,7 +9,7 @@ repository.workspace = true
 
 [dependencies]
 blake3.workspace = true
-openrt-manifest.workspace = true
+omnirt-manifest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tar.workspace = true

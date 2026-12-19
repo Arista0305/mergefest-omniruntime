@@ -2,10 +2,10 @@
 
 use std::collections::BTreeSet;
 
-use openrt_bundle::{Bundle, BundleError};
-use openrt_host::Storage;
-use openrt_manifest::Capability;
-use openrt_runtime::RunError;
+use omnirt_bundle::{Bundle, BundleError};
+use omnirt_host::Storage;
+use omnirt_manifest::Capability;
+use omnirt_runtime::RunError;
 
 use crate::support::{Logs, bundle, load, storage};
 

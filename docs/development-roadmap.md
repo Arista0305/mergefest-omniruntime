@@ -10,14 +10,14 @@ OpenRuntime is building v0.1: a small runtime that takes an app from source to a
 - [x] Memory, fuel and time limits
 - [x] Capabilities granted by the host and checked at every call
 - [x] Storage in memory, separate for each app
-- [x] `openrt new`, `build`, `run`, `verify`
+- [x] `omnirt new`, `build`, `run`, `verify`
 - [x] App names that follow Omniport's rule
 - [x] The execution context (who a run is for), with test people from `--person` and `--as`
 - [x] Data points with Omniport's names, starting with `person.full_name`
 
 ## Easier to use
 
-- More helpful CLI messages and commands, such as `openrt extract`
+- More helpful CLI messages and commands, such as `omnirt extract`
 - Passing input to an app and getting output back
 - Checking at load that an app only uses capabilities it asks for
 - More examples, including one in another language
@@ -45,7 +45,7 @@ OpenRuntime is building v0.1: a small runtime that takes an app from source to a
 Done once OpenRuntime is connected to Omniport, not before.
 
 - More data points, such as `student.enrolment_number` and `person.roles`
-- Omniport running `openrt` and passing the logged-in person and the grants
+- Omniport running `omnirt` and passing the logged-in person and the grants
 - Roles, active statuses and IP address rings, as in Omniport's `acceptables`
 - Storage per person, as well as per app
 - Notifications and emails through Omniport

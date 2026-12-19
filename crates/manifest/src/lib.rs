@@ -74,7 +74,7 @@ impl Capability {
         }
     }
 
-    /// The data point called `name`, if openrt supports it.
+    /// The data point called `name`, if omnirt supports it.
     pub fn data_point(name: &str) -> Option<Capability> {
         Capability::ALL
             .iter()
@@ -82,7 +82,7 @@ impl Capability {
             .find(|c| c.is_data_point() && c.name() == name)
     }
 
-    /// The names of every data point openrt supports, for messages.
+    /// The names of every data point omnirt supports, for messages.
     pub fn data_point_names() -> String {
         let names: Vec<_> = Capability::ALL
             .iter()
@@ -264,7 +264,7 @@ impl FromStr for Manifest {
             Some(other) => {
                 return Err(invalid(
                     "manifest_version",
-                    format!("is {other}, but this openrt only understands {MANIFEST_VERSION}"),
+                    format!("is {other}, but this omnirt only understands {MANIFEST_VERSION}"),
                 ));
             }
             None => {
@@ -310,7 +310,7 @@ impl FromStr for Manifest {
                 invalid(
                     "capabilities.data_points",
                     format!(
-                        "has `{name}`, which is not a data point openrt supports (supported: {})",
+                        "has `{name}`, which is not a data point omnirt supports (supported: {})",
                         Capability::data_point_names()
                     ),
                 )
@@ -416,7 +416,7 @@ entry = "hello.wasm"
 
     #[test]
     fn unsupported_data_points_are_refused() {
-        // `person.email` is an Omniport data point openrt doesn't support yet, `storage`
+        // `person.email` is an Omniport data point omnirt doesn't support yet, `storage`
         // isn't a data point, and `full_name` isn't Omniport's name for one.
         for name in ["person.email", "storage", "full_name"] {
             let text = format!("{MINIMAL}\n[capabilities]\ndata_points = [\"{name}\"]\n");

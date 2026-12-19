@@ -23,7 +23,7 @@ You need Rust 1.97 or newer, installed with [rustup](https://rustup.rs).
    cargo test --workspace
    cd examples/hello-world
    cargo build --target wasm32-unknown-unknown --release
-   cargo run -q --manifest-path ../../Cargo.toml -p openrt-cli -- run
+   cargo run -q --manifest-path ../../Cargo.toml -p omnirt-cli -- run
    ```
 
 3. You should see `Hello from OpenRuntime!`. The first build compiles Wasmtime and takes a few minutes; later ones are quick. It needs about 2 GB of free disk.
@@ -36,7 +36,7 @@ You need Rust 1.97 or newer, installed with [rustup](https://rustup.rs).
 | `crates/bundle` | Packing and checking `.ort` files | bundles |
 | `crates/runtime` | Running apps, and their limits (`sandbox.rs`) | limits, loading modules |
 | `crates/host` | Host functions, permissions (`capabilities.rs`), storage (`storage.rs`) | anything an app can call |
-| `crates/cli` | The `openrt` command | commands, flags, output |
+| `crates/cli` | The `omnirt` command | commands, flags, output |
 | `crates/guest` | The library apps use | writing apps in Rust |
 | `examples/` | Two apps | examples |
 | `tests/` | End-to-end tests and the small test apps they run | tests |
@@ -75,14 +75,14 @@ Branch from an up-to-date `main`: run `git fetch upstream` and `git switch -c <b
 
 - One issue per pull request, from a branch in your fork.
 - The pull request must close that issue (`Closes #12`), and you must be assigned to it. CI fails without it.
-- The title says what the pull request does, e.g. "Add an openrt extract command". It becomes the commit message when merged, so leave out issue numbers and prefixes like `feat:`.
+- The title says what the pull request does, e.g. "Add an omnirt extract command". It becomes the commit message when merged, so leave out issue numbers and prefixes like `feat:`.
 - If it isn't finished yet, open it as a draft. You still get a build to try.
 - Add or update tests if you change how something behaves. Test apps are small `.wat` files in [`tests/fixtures/`](tests/fixtures), so tests don't need a wasm toolchain.
 - Paste the commands you ran and their output as evidence.
 - Fill in every section of the pull request template: a **Summary** that shows the change, **Evidence** as a before and after, and the **Merge Danger** (can a revert undo it, and what could break).
 
 A bot comments a download link on your pull request a few minutes after you open it.
-It's `openrt` and the example bundles built from your branch, so try your change with it.
+It's `omnirt` and the example bundles built from your branch, so try your change with it.
 
 ## Review
 

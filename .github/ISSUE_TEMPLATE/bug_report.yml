@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in openrt behaves wrong, crashes or gives a confusing error.
+description: Something in omnirt behaves wrong, crashes or gives a confusing error.
 body:
   - type: textarea
     id: what-happened
@@ -14,16 +14,16 @@ body:
       label: Steps to reproduce
       description: The commands you ran, and the app.toml and app (or a small .wat file) that shows the bug.
       placeholder: |
-        1. openrt new demo
+        1. omnirt new demo
         2. Set memory_mb = 0 in app.toml
-        3. openrt verify demo
+        3. omnirt verify demo
     validations:
       required: true
   - type: input
-    id: openrt-version
+    id: omnirt-version
     attributes:
-      label: openrt version or commit
-      description: The output of `openrt --version`, or the commit you built from.
+      label: omnirt version or commit
+      description: The output of `omnirt --version`, or the commit you built from.
     validations:
       required: true
   - type: input

@@ -1,5 +1,5 @@
 [package]
-name = "openrt-manifest"
+name = "omnirt-manifest"
 description = "Reads and checks app.toml, the file that describes an OpenRuntime app."
 version.workspace = true
 edition.workspace = true

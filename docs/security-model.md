@@ -11,7 +11,7 @@ Compute, use memory up to its limit, and call `log`, `storage_get`, `storage_set
 | Threat | Protection | Where |
 | --- | --- | --- |
 | Reading or writing the host's memory | WebAssembly's memory safety, enforced by Wasmtime | Wasmtime |
-| Calling host code it wasn't given | Only `openrt` functions exist, and imports are checked at load | `runtime` |
+| Calling host code it wasn't given | Only `omnirt` functions exist, and imports are checked at load | `runtime` |
 | Using storage without permission | `Grants::require` first in every storage function | `host` |
 | Reading information about the person without permission | `data_point_get` checks the data point was granted before it looks at the person, and only ever returns that one value | `host` |
 | Passing bad pointers to the host | Every pointer and length is checked against the app's memory | `host` |
@@ -30,10 +30,10 @@ Wasmtime being correct. A bug in Wasmtime can break everything above, so keep it
 
 ## Known limits
 
-- **openrt doesn't know who anyone is.** The person in a run is whatever the host says. `openrt run --person` and `--as` are for testing, and anyone can write any name in a person file. Checking identity is Omniport's job.
+- **omnirt doesn't know who anyone is.** The person in a run is whatever the host says. `omnirt run --person` and `--as` are for testing, and anyone can write any name in a person file. Checking identity is Omniport's job.
 - **Bundles aren't signed.** The digest shows a bundle hasn't changed since it was built, not who built it.
 - **An app is known by its name.** Two apps with the same name share storage.
-- **Storage is in memory only.** It's gone when `openrt` exits.
+- **Storage is in memory only.** It's gone when `omnirt` exits.
 - **Fuel doesn't count time inside host functions.** The time limit still applies.
 - **The time limit is checked every 10 ms**, so a run may go slightly over.
 - **Limits are per run.** Nothing limits how many runs a host starts at once.

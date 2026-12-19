@@ -6,9 +6,9 @@ version = 4
 name = "mess_menu"
 version = "0.1.0"
 dependencies = [
- "openrt-guest",
+ "omnirt-guest",
 ]
 
 [[package]]
-name = "openrt-guest"
+name = "omnirt-guest"
 version = "0.1.0"

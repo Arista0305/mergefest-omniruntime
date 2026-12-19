@@ -13,10 +13,10 @@ license = "MIT"
 repository = "https://github.com/IMGIITRoorkee/mergefest-omniruntime"
 
 [workspace.dependencies]
-openrt-bundle = { path = "crates/bundle", version = "0.1.0" }
-openrt-host = { path = "crates/host", version = "0.1.0" }
-openrt-manifest = { path = "crates/manifest", version = "0.1.0" }
-openrt-runtime = { path = "crates/runtime", version = "0.1.0" }
+omnirt-bundle = { path = "crates/bundle", version = "0.1.0" }
+omnirt-host = { path = "crates/host", version = "0.1.0" }
+omnirt-manifest = { path = "crates/manifest", version = "0.1.0" }
+omnirt-runtime = { path = "crates/runtime", version = "0.1.0" }
 
 anyhow = "1"
 blake3 = "1.8"

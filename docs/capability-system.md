@@ -7,14 +7,14 @@ An app can compute and log without asking anyone. Anything more needs a **capabi
 Two sets decide what an app gets in a run:
 
 - **requested**: what the app's `app.toml` asks for. A wish, not a permission.
-- **allowed**: what whoever runs the app is willing to give, such as `openrt run --grant storage`. When Omniport runs apps, Omniport will decide this.
+- **allowed**: what whoever runs the app is willing to give, such as `omnirt run --grant storage`. When Omniport runs apps, Omniport will decide this.
 
 The app is **granted** only what is in both. Asking without being allowed, or being allowed without asking, gets nothing.
 
 Every host function that needs a capability checks it first, on every call, before it does any work (`Grants::require` in `crates/host/src/capabilities.rs`). A call without the capability stops the app with an error that names the capability and the function:
 
 ```text
-error: the app called `openrt.storage_get`, which needs the `storage` capability, but it was not granted
+error: the app called `omnirt.storage_get`, which needs the `storage` capability, but it was not granted
 If you trust this app, allow it with --grant storage
 ```
 
@@ -27,7 +27,7 @@ If you trust this app, allow it with --grant storage
 
 ## Data points
 
-A **data point** is one piece of information about the person using the app, such as their full name. Each data point is its own capability, named exactly as Omniport names it (`person.full_name`, `student.enrolment_number`, and so on), so an app's permissions mean the same thing in openrt and in Omniport. Don't invent other names such as `read_user_name`.
+A **data point** is one piece of information about the person using the app, such as their full name. Each data point is its own capability, named exactly as Omniport names it (`person.full_name`, `student.enrolment_number`, and so on), so an app's permissions mean the same thing in omnirt and in Omniport. Don't invent other names such as `read_user_name`.
 
 An app asks for data points in a list:
 
@@ -40,21 +40,21 @@ Only `person.full_name` is supported so far. Any other name in `data_points` is 
 
 The app reads a data point with the host function `data_point_get`, passing the data point's name. The host:
 
-1. reads the name, and stops the app if openrt doesn't support that data point
+1. reads the name, and stops the app if omnirt doesn't support that data point
 2. checks that the data point was granted, and stops the app if it wasn't
 3. only then looks at the person, and returns the value, or `-1` if the run has no person
 
-So the app never sees the whole person, only the data points it was granted, one at a time. The person comes from the run's *execution context*: for now, the test person given with `openrt run --person` or `--as`.
+So the app never sees the whole person, only the data points it was granted, one at a time. The person comes from the run's *execution context*: for now, the test person given with `omnirt run --person` or `--as`.
 
-In Rust, `openrt_guest::person::full_name()` does all of this.
+In Rust, `omnirt_guest::person::full_name()` does all of this.
 
 ## Adding a capability
 
 1. Add a variant to `Capability` in `crates/manifest/src/lib.rs`, with its name in `name()` and in `ALL`.
 2. Let `app.toml` ask for it: a `bool` in `RawCapabilities` for an ordinary capability, or nothing more for a data point (`data_points` already accepts any data point in `ALL`).
 3. Add the host functions that need it in `crates/host/src/lib.rs`. Each calls `grants.require(...)` before anything else, and is listed in `FUNCTIONS` with the capability it needs.
-4. If it gives the app something new, add it to `RunOptions` in `crates/runtime` and to `openrt run` in `crates/cli`.
-5. Wrap the host functions in `openrt-guest`.
+4. If it gives the app something new, add it to `RunOptions` in `crates/runtime` and to `omnirt run` in `crates/cli`.
+5. Wrap the host functions in `omnirt-guest`.
 6. Test both sides: granted, it works; not granted, the app stops before anything happens.
 7. Document it here, in [application-format.md](application-format.md) and in [security-model.md](security-model.md).
 
@@ -65,4 +65,4 @@ A data point is a capability with `is_data_point()` true, read through `data_poi
 1. Add the variant, with Omniport's name for it, in `crates/manifest/src/lib.rs`.
 2. Give `Person` the field, if it doesn't have it, in `crates/host/src/context.rs`, and return it from `ExecutionContext::data_point`.
 3. Read it from the person file in `crates/cli/src/person.rs`.
-4. Add a helper to `openrt_guest::person`, and tests for granted and not granted.
+4. Add a helper to `omnirt_guest::person`, and tests for granted and not granted.

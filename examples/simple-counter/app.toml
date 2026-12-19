@@ -13,5 +13,5 @@ memory_mb = 16
 timeout_ms = 1000
 
 [capabilities]
-# Asking isn't enough: run it with `openrt run --grant storage`.
+# Asking isn't enough: run it with `omnirt run --grant storage`.
 storage = true

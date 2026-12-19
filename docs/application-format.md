@@ -1,6 +1,6 @@
 # Application format
 
-An app is an `app.toml` and a WebAssembly module. `openrt build` packs them into a `.ort` bundle.
+An app is an `app.toml` and a WebAssembly module. `omnirt build` packs them into a `.ort` bundle.
 
 ## `app.toml`
 
@@ -44,7 +44,7 @@ Unknown keys are errors, so a typo is reported instead of ignored. The name is a
 
 The entry must be a binary WebAssembly module, not the text format. It must:
 
-- export a function `run` that takes and returns nothing. openrt calls it once per run.
+- export a function `run` that takes and returns nothing. omnirt calls it once per run.
 - export its memory as `memory` if it imports any host function.
 - import nothing but the host functions below. WASI isn't available.
 
@@ -52,7 +52,7 @@ Each run starts from a fresh instance: nothing in memory survives from one run t
 
 ## Host functions
 
-All come from the import module `openrt`. Every parameter and result is an `i32`. Pointers and lengths point into the app's memory.
+All come from the import module `omnirt`. Every parameter and result is an `i32`. Pointers and lengths point into the app's memory.
 
 | Function | Capability | What it does |
 | --- | --- | --- |
@@ -61,9 +61,9 @@ All come from the import module `openrt`. Every parameter and result is an `i32`
 | `storage_set(key_ptr, key_len, value_ptr, value_len) -> i32` | storage | Sets the key. Returns `0`, `-2` if the app would be storing more than 1 MiB, or `-3` if the key is empty or longer than 256 bytes. |
 | `data_point_get(name_ptr, name_len, buf_ptr, buf_len) -> i32` | the data point named, such as `person.full_name` | Reads a data point about the person using the app. Returns `-1` if the run has no person or they have no value for it. Otherwise returns the value's length, and copies the UTF-8 value into the buffer if it fits, as `storage_get` does. |
 
-These stop the app instead of returning a code: a pointer outside its memory, log text that isn't UTF-8, logging too much, calling a function without the capability it needs, or asking `data_point_get` for a data point openrt doesn't support. See [capability-system.md](capability-system.md).
+These stop the app instead of returning a code: a pointer outside its memory, log text that isn't UTF-8, logging too much, calling a function without the capability it needs, or asking `data_point_get` for a data point omnirt doesn't support. See [capability-system.md](capability-system.md).
 
-In Rust, [`openrt-guest`](../crates/guest) wraps all of this.
+In Rust, [`omnirt-guest`](../crates/guest) wraps all of this.
 
 ## Bundles (format 1)
 
@@ -71,12 +71,12 @@ A `.ort` file is a tar archive. You can list one with `tar tvf app.ort`.
 
 ```text
 simple_counter-0.1.0.ort
-├── openrt-bundle.json
+├── omnirt-bundle.json
 ├── app.toml
 └── target/wasm32-unknown-unknown/release/simple_counter.wasm
 ```
 
-The first file is always `openrt-bundle.json`, the index:
+The first file is always `omnirt-bundle.json`, the index:
 
 ```json
 {"format":1,"files":[{"path":"app.toml","size":291,"blake3":"5d1c…"},{"path":"target/…/simple_counter.wasm","size":20811,"blake3":"a07e…"}]}

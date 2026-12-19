@@ -1,7 +1,7 @@
 ;; Adds one to a number in its own memory and logs "runs: N". If two runs shared an
 ;; instance, the second would log 2.
 (module
-  (import "openrt" "log" (func $log (param i32 i32)))
+  (import "omnirt" "log" (func $log (param i32 i32)))
   (memory (export "memory") 1)
   (data (i32.const 0) "runs: 0")
   (func (export "run")

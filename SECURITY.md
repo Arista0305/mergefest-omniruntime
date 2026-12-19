@@ -8,7 +8,7 @@ OpenRuntime's job is to run code its users didn't write without letting that cod
 - An app calling a host function it wasn't granted, or a capability being granted without the host allowing it.
 - An app using more memory, fuel, time or storage than its limits, or log output past the cap.
 - An app reaching the host's files, network, environment or processes.
-- A bundle that passes `openrt verify` but contains something other than what its index lists, or that writes outside the target folder when unpacked.
+- A bundle that passes `omnirt verify` but contains something other than what its index lists, or that writes outside the target folder when unpacked.
 - Anything that crashes or hangs the host process from inside an app.
 
 Bugs in Wasmtime itself go to the [Wasmtime project](https://github.com/bytecodealliance/wasmtime/blob/main/SECURITY.md).

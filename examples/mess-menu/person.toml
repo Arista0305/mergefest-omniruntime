@@ -1,4 +1,4 @@
-# A made-up person to run the app as, for testing: `openrt run --person person.toml`.
+# A made-up person to run the app as, for testing: `omnirt run --person person.toml`.
 # This proves nothing about who anyone is. When Omniport runs apps, it will say who the
 # person is itself, after they log in.
 full_name = "Rahul Sharma"

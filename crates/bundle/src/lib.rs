@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! hello_world-0.1.0.ort
-//! ├── openrt-bundle.json   the index: the format version, and every file's size and BLAKE3 hash
+//! ├── omnirt-bundle.json   the index: the format version, and every file's size and BLAKE3 hash
 //! ├── app.toml
 //! └── hello.wasm           the entry named in app.toml
 //! ```
@@ -26,13 +26,13 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use openrt_manifest::{Manifest, ManifestError};
+use omnirt_manifest::{Manifest, ManifestError};
 use serde::{Deserialize, Serialize};
 
 /// The bundle format this crate writes and reads.
 pub const FORMAT_VERSION: u32 = 1;
 /// The name of the index, the first file in every bundle.
-pub const INDEX_PATH: &str = "openrt-bundle.json";
+pub const INDEX_PATH: &str = "omnirt-bundle.json";
 /// The name of the manifest inside a bundle.
 pub const MANIFEST_PATH: &str = "app.toml";
 /// The most bytes of files a bundle may hold.
@@ -224,7 +224,7 @@ impl Bundle {
             .map_err(|e| invalid(format!("{INDEX_PATH} can't be read: {e}")))?;
         if index.format != FORMAT_VERSION {
             return Err(invalid(format!(
-                "it uses format {}, but this openrt reads format {FORMAT_VERSION}",
+                "it uses format {}, but this omnirt reads format {FORMAT_VERSION}",
                 index.format
             )));
         }

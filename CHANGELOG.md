@@ -11,8 +11,8 @@ The first version: one app, end to end.
 - The storage capability, granted by the host and checked in every storage function.
 - Host functions `log`, `storage_get`, `storage_set` and `data_point_get`.
 - In-memory key-value storage, separate for each app.
-- `openrt new`, `build`, `run` and `verify`.
+- `omnirt new`, `build`, `run` and `verify`.
 - App names follow Omniport's rule: lowercase letters, digits and underscores.
-- The execution context: who a run is for. `openrt run --person FILE` and `--as student` supply a test person.
+- The execution context: who a run is for. `omnirt run --person FILE` and `--as student` supply a test person.
 - Data points, named as Omniport names them: `data_points = ["person.full_name"]` in `app.toml`, granted with `--grant person.full_name`, read with the host function `data_point_get`.
-- `openrt-guest` for writing apps in Rust, and three examples.
+- `omnirt-guest` for writing apps in Rust, and three examples.

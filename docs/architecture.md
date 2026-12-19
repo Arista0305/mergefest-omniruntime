@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart TD
-  A[app folder: app.toml + module] -->|openrt build| B[.ort bundle]
+  A[app folder: app.toml + module] -->|omnirt build| B[.ort bundle]
   B -->|bundle: check the index, hashes and paths| C[Bundle]
   C -->|runtime: compile, check imports and exports| D[App]
   D -->|runtime: new instance with limits, grants and execution context| E[the app's run function]
@@ -27,7 +27,7 @@ flowchart TD
 | `bundle` | the `.ort` format | manifest |
 | `host` | the functions apps can call, permission checks, storage, the execution context | manifest, Wasmtime |
 | `runtime` | loading and running apps, and their limits | manifest, bundle, host, Wasmtime |
-| `cli` | the `openrt` command, and reading test people (`--person`, `--as`) | all of them |
+| `cli` | the `omnirt` command, and reading test people (`--person`, `--as`) | all of them |
 | `guest` | the app side of the host functions, for Rust apps | nothing |
 
 Only `host` and `runtime` know about Wasmtime. `manifest` and `bundle` can be worked on without knowing anything about WebAssembly.
@@ -50,7 +50,7 @@ The end-to-end tests in `tests/` run with the `runtime` crate's tests.
 
 **Data points through one function.** Every data point is read through `data_point_get(name, ...)`, rather than a function per data point, so adding one needs no new host function. The capability it needs depends on the name, so it is checked when the function is called, not when the app is loaded. The app only ever gets the data points it was granted, never the whole person.
 
-**The host says who the person is.** openrt doesn't log anyone in or check identities. It trusts its host to say who a run is for, and makes sure the app only sees what was granted. `openrt run --person` is for testing only.
+**The host says who the person is.** omnirt doesn't log anyone in or check identities. It trusts its host to say who a run is for, and makes sure the app only sees what was granted. `omnirt run --person` is for testing only.
 
 ## Errors
 
