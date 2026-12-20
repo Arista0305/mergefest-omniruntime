@@ -43,6 +43,34 @@ omnirt run
 
 ## How it fits together
 
+```mermaid
+flowchart LR
+    subgraph author["App author"]
+        src["App code<br/>Rust to .wasm"]
+        man["app.toml<br/>limits, permissions"]
+    end
+
+    subgraph omnirt["omnirt"]
+        build["build<br/>check and pack<br/>into .omni"]
+        run["run<br/>verify BLAKE3 hashes<br/>Wasmtime sandbox<br/>memory, fuel, time limits"]
+        check{"Capability<br/>granted?"}
+        host["Host functions<br/>log, storage,<br/>data_point_get"]
+    end
+
+    store[("Storage<br/>per app")]
+    person["Test person"]
+    omniport["Omniport<br/>not connected yet"]
+
+    src --> build
+    man --> build
+    build -->|".omni"| run
+    run -->|"host call"| check
+    check -->|"yes"| host
+    host --> store
+    host --> person
+    omniport -.->|"will decide grants"| check
+```
+
 | Crate | What it does |
 | --- | --- |
 | [`manifest`](crates/manifest) | Reads and checks `app.toml` |
