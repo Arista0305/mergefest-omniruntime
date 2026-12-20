@@ -82,6 +82,22 @@ flowchart LR
 
 [docs/architecture.md](docs/architecture.md) explains how they work together, and [docs/security-model.md](docs/security-model.md) says what the sandbox does and doesn't protect against.
 
+## Omniport
+
+OmniRuntime is built to run apps for Omniport, IMG's platform behind Channel i. These are Omniport's core repos. They are GPL-3.0 and this repo is MIT, so read them to learn Omniport's conventions, but don't copy their code here.
+
+| Repo | What it is |
+| --- | --- |
+| [omniport-backend](https://github.com/IMGIITRoorkee/omniport-backend) | The Django core. It finds apps in `omniport/core/discovery` |
+| [omniport-frontend](https://github.com/IMGIITRoorkee/omniport-frontend) | The main web frontend |
+| [omniport-frontend-formula-one](https://github.com/IMGIITRoorkee/omniport-frontend-formula-one) | Formula One, the shared UI component library |
+| [omniport-shell](https://github.com/IMGIITRoorkee/omniport-shell) | The shell that customises an Omniport install |
+| [omniport-docker](https://github.com/IMGIITRoorkee/omniport-docker) | Docker setup to run Omniport locally and in deployment |
+| [omniport-docs](https://github.com/IMGIITRoorkee/omniport-docs) | Omniport's documentation |
+| [omniport-app-template](https://github.com/IMGIITRoorkee/omniport-app-template) | The layout every Omniport app follows |
+
+Connecting OmniRuntime to Omniport is tracked in [#43](https://github.com/IMGIITRoorkee/mergefest-omniruntime/issues/43).
+
 ## Contributing
 
 This repo is part of MergeFest by IMG, IIT Roorkee. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
