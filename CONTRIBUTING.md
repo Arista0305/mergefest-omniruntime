@@ -100,6 +100,7 @@ Reviewers may ask for changes. Push new commits to the same branch instead of op
 - **No new dependencies without asking** in the issue first.
 - **Keep the CLI thin.** It reads arguments and prints. The work belongs in a library crate.
 - **No `unsafe`** outside `crates/guest`.
+- **Don't copy code from Omniport.** This repo is MIT, and the Omniport repos are GPL-3.0. Read them to learn how Omniport works, then write your own code. Copying their code, even a few lines, would put GPL code in an MIT project. The same goes for code from any project whose licence you haven't checked.
 - **Error messages say how to fix the problem**, in plain words: "add `storage = true` under [capabilities] in app.toml", not "E_CAP_UNDECLARED".
 
 ## Reporting bugs and security issues
