@@ -89,9 +89,9 @@ OmniRuntime is built to run apps for Omniport, IMG's platform behind Channel i. 
 | Repo | What it is |
 | --- | --- |
 | [omniport-backend](https://github.com/IMGIITRoorkee/omniport-backend) | The Django core. It finds apps in `omniport/core/discovery` |
-| [omniport-frontend](https://github.com/IMGIITRoorkee/omniport-frontend) | The main web frontend |
+| [omniport-frontend](https://github.com/IMGIITRoorkee/omniport-frontend) | The React frontend |
 | [omniport-frontend-formula-one](https://github.com/IMGIITRoorkee/omniport-frontend-formula-one) | Formula One, the shared UI component library |
-| [omniport-shell](https://github.com/IMGIITRoorkee/omniport-shell) | The shell that customises an Omniport install |
+| [omniport-shell](https://github.com/IMGIITRoorkee/omniport-shell) | Customisations that tailor Omniport to IIT Roorkee |
 | [omniport-docker](https://github.com/IMGIITRoorkee/omniport-docker) | Docker setup to run Omniport locally and in deployment |
 | [omniport-docs](https://github.com/IMGIITRoorkee/omniport-docs) | Omniport's documentation |
 | [omniport-app-template](https://github.com/IMGIITRoorkee/omniport-app-template) | The layout every Omniport app follows |
