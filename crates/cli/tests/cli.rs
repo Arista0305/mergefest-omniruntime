@@ -56,6 +56,38 @@ fn build_verify_and_run_hello_world() {
 }
 
 #[test]
+fn verify_reports_all_manifest_value_problems_once() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("app.toml"),
+        r#"
+manifest_version = 1
+
+[app]
+name = "Hello World"
+version = "0.1.0"
+
+[execution]
+entry = "../app.wasm"
+
+[limits]
+memory_mb = 0
+"#,
+    )
+    .unwrap();
+
+    let output = omnirt(dir.path(), &["verify"]);
+    assert_eq!(output.status.code(), Some(3));
+    let error = stderr(&output);
+    let lines: Vec<_> = error.lines().collect();
+    assert_eq!(lines.len(), 4, "{error}");
+    assert!(lines[0].ends_with("app.toml has 3 problems:"), "{error}");
+    assert!(lines[1].starts_with("  - `app.name`: "), "{error}");
+    assert!(lines[2].starts_with("  - `execution.entry`: "), "{error}");
+    assert_eq!(lines[3], "  - `limits.memory_mb`: must be from 1 to 4096");
+}
+
+#[test]
 fn new_creates_an_app_with_a_valid_manifest() {
     let dir = tempfile::tempdir().unwrap();
     let created = omnirt(dir.path(), &["new", "my_app"]);
@@ -67,7 +99,7 @@ fn new_creates_an_app_with_a_valid_manifest() {
 
     // Omniport app names can't have hyphens.
     let refused = omnirt(dir.path(), &["new", "my-app"]);
-    assert!(!refused.status.success());
+    assert_eq!(refused.status.code(), Some(2));
     assert!(
         stderr(&refused).contains("underscores"),
         "{}",
@@ -118,7 +150,7 @@ fn an_app_reads_the_test_persons_name_only_when_granted() {
     assert_eq!(stdout(&as_student), "Test Student\n");
 
     let refused = omnirt(dir.path(), &["run", "mess_menu", "--person", "person.toml"]);
-    assert!(!refused.status.success());
+    assert_eq!(refused.status.code(), Some(4));
     assert!(stdout(&refused).is_empty());
     assert!(
         stderr(&refused).contains("allow it with --grant person.full_name"),
@@ -143,7 +175,7 @@ fn an_app_that_doesnt_ask_for_a_data_point_is_told_how_to() {
             "person.full_name",
         ],
     );
-    assert!(!refused.status.success());
+    assert_eq!(refused.status.code(), Some(4));
     assert!(
         stderr(&refused)
             .contains(r#"add `data_points = ["person.full_name"]` under [capabilities]"#),
@@ -173,7 +205,7 @@ fn a_missing_or_malformed_person_file_is_refused() {
                 "person.full_name",
             ],
         );
-        assert!(!ran.status.success());
+        assert_eq!(ran.status.code(), Some(2));
         assert!(stdout(&ran).is_empty());
         assert!(stderr(&ran).contains(expected), "{file}: {}", stderr(&ran));
     }
@@ -183,10 +215,49 @@ fn a_missing_or_malformed_person_file_is_refused() {
 fn an_unknown_data_point_cant_be_granted() {
     let dir = tempfile::tempdir().unwrap();
     let ran = omnirt(dir.path(), &["run", "--grant", "person.email"]);
-    assert!(!ran.status.success());
+    assert_eq!(ran.status.code(), Some(2));
     assert!(
         stderr(&ran).contains("unknown capability `person.email`"),
         "{}",
         stderr(&ran)
     );
+}
+
+#[test]
+fn invalid_input_and_output_failures_have_different_codes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("bad.omni"), "broken").unwrap();
+    make_app(root, "unsupported", "wasi", "");
+    make_app(root, "hello", "hello", "");
+    assert_eq!(omnirt(root, &["verify", "bad.omni"]).status.code(), Some(3));
+    assert_eq!(omnirt(root, &["run", "unsupported"]).status.code(), Some(3));
+    assert_eq!(
+        omnirt(root, &["build", "hello", "-o", "missing/out.omni"])
+            .status
+            .code(),
+        Some(1)
+    );
+}
+
+#[test]
+fn run_distinguishes_limits_crashes_and_host_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, fixture, limits, code) in [
+        ("memory", "memory-hog", "memory_mb = 1", 5),
+        ("fuel", "spin", "fuel = 1000", 6),
+        (
+            "timeout",
+            "spin",
+            "timeout_ms = 10\nfuel = 9000000000000",
+            7,
+        ),
+        ("crash", "crash", "", 8),
+        ("log_limit", "log-limit", "", 9),
+        ("host", "person-email", "", 10),
+    ] {
+        make_app(dir.path(), name, fixture, &format!("[limits]\n{limits}"));
+        let ran = omnirt(dir.path(), &["run", name]);
+        assert_eq!(ran.status.code(), Some(code), "{name}: {}", stderr(&ran));
+    }
 }
