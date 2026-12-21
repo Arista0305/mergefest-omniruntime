@@ -9,7 +9,7 @@ description = "Says hello. The smallest app that does something."
 command = ["cargo", "build", "--target", "wasm32-unknown-unknown", "--release"]
 
 [execution]
-# Built by `cargo build --target wasm32-unknown-unknown --release` in this folder.
+# Built by `omnirt build` (using `build.command` above) in this folder.
 entry = "target/wasm32-unknown-unknown/release/hello_world.wasm"
 
 [limits]

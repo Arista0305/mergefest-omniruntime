@@ -16,7 +16,7 @@ cargo install --path crates/cli
 ```sh
 omnirt new greeter
 cd greeter
-cargo build --target wasm32-unknown-unknown --release
+omnirt build
 omnirt run
 ```
 
@@ -32,7 +32,7 @@ omnirt verify greeter-0.1.0.omni
 omnirt run greeter-0.1.0.omni
 ```
 
-`build` prints the bundle's digest. Change one byte of the `.omni` file and `verify` refuses it.
+`build` runs the `[build]` command in `app.toml` first (pass `--no-build` to skip it), then packs the app and prints the bundle's digest. Change one byte of the `.omni` file and `verify` refuses it.
 
 ## 4. Use storage
 
