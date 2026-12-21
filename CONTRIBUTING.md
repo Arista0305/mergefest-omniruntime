@@ -86,10 +86,11 @@ It's `omnirt` and the example bundles built from your branch, so try your change
 
 ## Review
 
-Every pull request needs two things before it can be merged:
+Every pull request needs three things before it can be merged:
 
 - **CI passes.** The `CI passed` and `Linked issue` checks must be green.
 - **A maintainer approves it.** Maintainers are listed in [`.github/CODEOWNERS`](.github/CODEOWNERS) and are asked to review automatically when you open the pull request or mark it ready.
+- **It's up to date with `main`.** A pull request that passed CI can still break once someone else's pull request is merged first. If `main` changes, GitHub marks yours out of date and won't merge it until it's updated. Click **Update branch** on the pull request, or run `git fetch upstream`, `git merge upstream/main` and push. Fix any conflicts and any tests that now fail; CI then runs again against the new `main`.
 
 Reviewers may ask for changes. Push new commits to the same branch instead of opening a new pull request, reply to every comment, and resolve a conversation only once you've dealt with it. A new push dismisses earlier approvals, so ask for a re-review when you're done. Maintainers squash-merge, so your pull request title becomes the commit message.
 
