@@ -35,7 +35,11 @@ pub struct Limits {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LimitExceeded {
     /// The app tried to grow its memory past the limit.
-    #[error("memory limit exceeded: the app asked for {requested} bytes, the limit is {limit}")]
+    #[error(
+        "memory limit exceeded: the app asked for {:.1} MiB, the limit is {:.0} MiB",
+        mib(*requested),
+        mib(*limit)
+    )]
     Memory {
         /// The bytes of memory the app asked for.
         requested: usize,
@@ -56,6 +60,11 @@ pub enum LimitExceeded {
     },
 }
 
+/// `bytes` in MiB, for messages.
+pub fn mib(bytes: usize) -> f64 {
+    bytes as f64 / (1024.0 * 1024.0)
+}
+
 /// A Wasmtime engine that counts fuel and can interrupt runs that take too long.
 pub(crate) fn engine() -> wasmtime::Result<Engine> {
     let mut config = Config::new();
@@ -68,12 +77,26 @@ pub(crate) fn engine() -> wasmtime::Result<Engine> {
 /// refusing to grow, so the host can say why the app stopped.
 pub(crate) struct MemoryLimiter {
     pub(crate) limit: usize,
+    /// The memory the app has reserved now, in bytes, across all its memories.
+    total: usize,
+    /// The most `total` has been, in bytes.
+    pub(crate) peak: usize,
+}
+
+impl MemoryLimiter {
+    pub(crate) fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            total: 0,
+            peak: 0,
+        }
+    }
 }
 
 impl ResourceLimiter for MemoryLimiter {
     fn memory_growing(
         &mut self,
-        _current: usize,
+        current: usize,
         desired: usize,
         _maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
@@ -84,6 +107,10 @@ impl ResourceLimiter for MemoryLimiter {
             }
             .into());
         }
+        // A module may have several memories; this is called for each one with its own
+        // `current` and `desired`, so add up only the growth.
+        self.total = self.total.saturating_add(desired.saturating_sub(current));
+        self.peak = self.peak.max(self.total);
         Ok(true)
     }
 

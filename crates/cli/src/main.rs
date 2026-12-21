@@ -169,6 +169,8 @@ fn run(
 
     let mut fuel = 0;
     let mut elapsed = Duration::ZERO;
+    // Unlike fuel and time, memory is not added up over runs: each run starts fresh.
+    let mut peak_memory = 0;
     let mut granted = None;
     for _ in 0..repeat {
         let options = RunOptions {
@@ -193,6 +195,7 @@ fn run(
         };
         fuel += report.fuel_used;
         elapsed += report.elapsed;
+        peak_memory = peak_memory.max(report.peak_memory_bytes);
         granted = Some(report.granted);
     }
 
@@ -203,11 +206,15 @@ fn run(
             .as_ref()
             .map(|p| format!(" Ran as {} (test person).", p.full_name))
             .unwrap_or_default();
+        let mib = omnirt_runtime::mib;
+        let memory_limit = app.limits().memory_bytes;
         eprintln!(
-            "\n{} {} finished in {} ms, using {fuel} fuel. Granted: {granted}.{person}",
+            "\n{} {} finished in {} ms, using {fuel} fuel and peak memory {:.1} of {:.0} MiB. Granted: {granted}.{person}",
             manifest.name,
             manifest.version,
             elapsed.as_millis(),
+            mib(peak_memory),
+            mib(memory_limit),
         );
     }
     Ok(())
