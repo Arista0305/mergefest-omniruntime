@@ -142,13 +142,13 @@ pub struct Manifest {
     pub limits: Limits,
     /// What the app asks to be allowed to do.
     pub capabilities: BTreeSet<Capability>,
-    /// Optional [build] command run by omnirt build before bundling.
+    /// Optional `[build]` command run by `omnirt build` before bundling.
     pub build: Option<Build>,
 }
 
-/// The optional [build] table.
+/// The optional `[build]` table.
 ///
-/// Only omnirt build runs this command. omnirt run and omnirt verify never execute
+/// Only `omnirt build` runs this command. `omnirt run` and `omnirt verify` never execute
 /// it, so running a bundle can never run arbitrary host commands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Build {
