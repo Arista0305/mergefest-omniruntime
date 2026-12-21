@@ -22,13 +22,15 @@ fn wasi_and_other_unknown_imports_are_refused() {
 
 #[test]
 fn host_functions_must_have_the_right_type() {
-    let err = load_wat(
-        r#"(module (import "omnirt" "storage_get" (func (param i64)))
+    for name in ["log", "storage_get"] {
+        let err = load_wat(&format!(
+            r#"(module (import "omnirt" "{name}" (func (param i64)))
                    (memory (export "memory") 1) (func (export "run")))"#,
-    )
-    .err()
-    .unwrap();
-    assert!(matches!(err, LoadError::WrongImportType { .. }), "{err}");
+        ))
+        .err()
+        .unwrap();
+        assert!(matches!(err, LoadError::WrongImportType { .. }), "{err}");
+    }
 }
 
 #[test]

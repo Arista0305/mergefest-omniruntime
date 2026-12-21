@@ -94,6 +94,25 @@ It prints `Hello, Test Student!`. Without `--grant person.full_name`, the app is
 
 Put an endless loop (`loop {}`) in `run`, rebuild, and run it. It stops with "fuel limit exceeded". Set `fuel = 9_000_000_000_000` under `[limits]` and it is the time limit that stops it instead.
 
+## Exit codes
+
+Scripts can check the exit status of `omnirt` without parsing stderr. In a shell,
+use `echo $?` immediately after the command.
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success, including help and version |
+| 1 | Other failure, such as writing the output file or starting the runtime |
+| 2 | Invalid usage, including an invalid app name for `new` or an unreadable or malformed `--person` file |
+| 3 | App or bundle could not be read, validated or loaded |
+| 4 | Capability denied |
+| 5 | Memory limit exceeded |
+| 6 | Fuel exhausted |
+| 7 | Time limit exceeded |
+| 8 | App crashed |
+| 9 | Log limit exceeded |
+| 10 | Other host function error |
+
 ## Next
 
 - [application-format.md](application-format.md): everything about `app.toml`, bundles and host functions.
