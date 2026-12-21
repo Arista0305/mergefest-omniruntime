@@ -91,6 +91,38 @@ fn build_and_verify_refuse_an_undeclared_storage_import() {
 }
 
 #[test]
+fn verify_reports_all_manifest_value_problems_once() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("app.toml"),
+        r#"
+manifest_version = 1
+
+[app]
+name = "Hello World"
+version = "0.1.0"
+
+[execution]
+entry = "../app.wasm"
+
+[limits]
+memory_mb = 0
+"#,
+    )
+    .unwrap();
+
+    let output = omnirt(dir.path(), &["verify"]);
+    assert_eq!(output.status.code(), Some(3));
+    let error = stderr(&output);
+    let lines: Vec<_> = error.lines().collect();
+    assert_eq!(lines.len(), 4, "{error}");
+    assert!(lines[0].ends_with("app.toml has 3 problems:"), "{error}");
+    assert!(lines[1].starts_with("  - `app.name`: "), "{error}");
+    assert!(lines[2].starts_with("  - `execution.entry`: "), "{error}");
+    assert_eq!(lines[3], "  - `limits.memory_mb`: must be from 1 to 4096");
+}
+
+#[test]
 fn new_creates_an_app_with_a_valid_manifest() {
     let dir = tempfile::tempdir().unwrap();
     let created = omnirt(dir.path(), &["new", "my_app"]);
