@@ -142,6 +142,18 @@ pub struct Manifest {
     pub limits: Limits,
     /// What the app asks to be allowed to do.
     pub capabilities: BTreeSet<Capability>,
+    /// Optional [build] command run by omnirt build before bundling.
+    pub build: Option<Build>,
+}
+
+/// The optional [build] table.
+///
+/// Only omnirt build runs this command. omnirt run and omnirt verify never execute
+/// it, so running a bundle can never run arbitrary host commands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Build {
+    /// Program and arguments run directly (without a shell) inside the app folder.
+    pub command: Vec<String>,
 }
 
 /// The `[limits]` table.
@@ -228,6 +240,14 @@ struct RawManifest {
     limits: Limits,
     #[serde(default)]
     capabilities: RawCapabilities,
+    #[serde(default)]
+    build: Option<RawBuild>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBuild {
+    command: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -318,6 +338,27 @@ impl FromStr for Manifest {
             capabilities.insert(data_point);
         }
 
+        let build = match raw.build {
+            Some(raw_build) => {
+                let Some(program) = raw_build.command.first() else {
+                    return Err(invalid(
+                        "build.command",
+                        "must have at least one word, starting with the program to run",
+                    ));
+                };
+                if program.trim().is_empty() {
+                    return Err(invalid(
+                        "build.command",
+                        "first item (the program to run) must not be empty",
+                    ));
+                }
+                Some(Build {
+                    command: raw_build.command,
+                })
+            }
+            None => None,
+        };
+
         Ok(Manifest {
             name: raw.app.name,
             version,
@@ -325,6 +366,7 @@ impl FromStr for Manifest {
             entry: raw.execution.entry,
             limits,
             capabilities,
+            build,
         })
     }
 }
@@ -468,5 +510,40 @@ entry = "hello.wasm"
                 other => panic!("{to}: expected a problem with {field}, got {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn build_section_is_optional_and_validated() {
+        let minimal: Manifest = MINIMAL.parse().unwrap();
+        assert_eq!(minimal.build, None);
+
+        let with_build: Manifest = format!(
+            "{MINIMAL}\n[build]\ncommand = [\"cargo\", \"build\", \"--target\", \"wasm32-unknown-unknown\", \"--release\"]\n"
+        )
+        .parse()
+        .unwrap();
+        assert_eq!(
+            with_build.build,
+            Some(Build {
+                command: vec![
+                    "cargo".into(),
+                    "build".into(),
+                    "--target".into(),
+                    "wasm32-unknown-unknown".into(),
+                    "--release".into(),
+                ],
+            })
+        );
+
+        for bad in ["[]", "[\"\"]", "[\"   \"]"] {
+            let text = format!("{MINIMAL}\n[build]\ncommand = {bad}\n");
+            match text.parse::<Manifest>() {
+                Err(ManifestError::Invalid { field, .. }) => assert_eq!(field, "build.command"),
+                other => panic!("{bad}: expected build.command error, got {other:?}"),
+            }
+        }
+
+        let unknown_key = format!("{MINIMAL}\n[build]\ncmd = [\"cargo\"]\n");
+        assert!(unknown_key.parse::<Manifest>().is_err());
     }
 }

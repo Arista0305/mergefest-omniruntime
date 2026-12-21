@@ -5,6 +5,9 @@ name = "hello_world"
 version = "0.1.0"
 description = "Says hello. The smallest app that does something."
 
+[build]
+command = ["cargo", "build", "--target", "wasm32-unknown-unknown", "--release"]
+
 [execution]
 # Built by `cargo build --target wasm32-unknown-unknown --release` in this folder.
 entry = "target/wasm32-unknown-unknown/release/hello_world.wasm"

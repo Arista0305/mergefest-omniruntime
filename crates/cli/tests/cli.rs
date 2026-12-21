@@ -190,3 +190,98 @@ fn an_unknown_data_point_cant_be_granted() {
         stderr(&ran)
     );
 }
+
+#[test]
+fn build_runs_the_build_command_inside_the_app_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = env!("CARGO_BIN_EXE_omnirt");
+    let extra = format!("[build]\ncommand = ['{bin}', 'new', 'built_marker']\n");
+    make_app(dir.path(), "hello_world", "hello", &extra);
+
+    let built = omnirt(dir.path(), &["build", "hello_world"]);
+    assert!(built.status.success(), "{}", stderr(&built));
+    assert!(
+        dir.path()
+            .join("hello_world/built_marker/app.toml")
+            .is_file()
+    );
+    assert!(
+        dir.path()
+            .join("hello_world/hello_world-0.1.0.omni")
+            .is_file()
+    );
+}
+
+#[test]
+fn build_stops_when_the_build_command_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = env!("CARGO_BIN_EXE_omnirt");
+    let extra = format!("[build]\ncommand = ['{bin}', 'verify', 'does_not_exist.omni']\n");
+    make_app(dir.path(), "hello_world", "hello", &extra);
+
+    let built = omnirt(dir.path(), &["build", "hello_world"]);
+    assert!(!built.status.success());
+    assert!(
+        stderr(&built).contains("failed with exit code"),
+        "{}",
+        stderr(&built)
+    );
+    assert!(
+        !dir.path()
+            .join("hello_world/hello_world-0.1.0.omni")
+            .exists()
+    );
+}
+
+#[test]
+fn build_reports_missing_program_and_no_build_skips_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let extra = "[build]\ncommand = [\"definitely_not_a_real_program_omnirt_test\"]\n";
+    make_app(dir.path(), "hello_world", "hello", extra);
+
+    let missing = omnirt(dir.path(), &["build", "hello_world"]);
+    assert!(!missing.status.success());
+    assert!(
+        stderr(&missing).contains("couldn't find"),
+        "{}",
+        stderr(&missing)
+    );
+    assert!(
+        stderr(&missing).contains("--no-build"),
+        "{}",
+        stderr(&missing)
+    );
+    assert!(
+        !dir.path()
+            .join("hello_world/hello_world-0.1.0.omni")
+            .exists()
+    );
+
+    let skipped = omnirt(dir.path(), &["build", "--no-build", "hello_world"]);
+    assert!(skipped.status.success(), "{}", stderr(&skipped));
+    assert!(
+        dir.path()
+            .join("hello_world/hello_world-0.1.0.omni")
+            .is_file()
+    );
+}
+
+#[test]
+fn run_and_verify_never_run_the_build_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let extra = "[build]\ncommand = [\"definitely_not_a_real_program_omnirt_test\"]\n";
+    make_app(dir.path(), "hello_world", "hello", extra);
+
+    let built = omnirt(dir.path(), &["build", "--no-build", "hello_world"]);
+    assert!(built.status.success(), "{}", stderr(&built));
+    let bundle = "hello_world/hello_world-0.1.0.omni";
+
+    for target in ["hello_world", bundle] {
+        let verified = omnirt(dir.path(), &["verify", target]);
+        assert!(verified.status.success(), "{target}: {}", stderr(&verified));
+
+        let ran = omnirt(dir.path(), &["run", "--quiet", target]);
+        assert!(ran.status.success(), "{target}: {}", stderr(&ran));
+        assert_eq!(stdout(&ran), "Hello from OmniRuntime!\n");
+    }
+}

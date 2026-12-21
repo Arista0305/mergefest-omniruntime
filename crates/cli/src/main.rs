@@ -13,7 +13,7 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use omnirt_bundle::Bundle;
 use omnirt_host::{ExecutionContext, Storage};
-use omnirt_manifest::Capability;
+use omnirt_manifest::{Capability, Manifest};
 use omnirt_runtime::{App, RunError, RunOptions, Runtime};
 
 mod person;
@@ -47,6 +47,9 @@ enum Command {
         /// Where to write the bundle. Defaults to NAME-VERSION.omni in the app folder.
         #[arg(short, long)]
         output: Option<PathBuf>,
+        /// Skip the `[build]` command in app.toml and bundle existing files as-is.
+        #[arg(long)]
+        no_build: bool,
     },
     /// Run an app from a .omni bundle or an app folder.
     Run {
@@ -82,7 +85,11 @@ enum Command {
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::New { name } => new(&name),
-        Command::Build { app, output } => build(&app, output),
+        Command::Build {
+            app,
+            output,
+            no_build,
+        } => build(&app, output, no_build),
         Command::Run {
             app,
             grants,
@@ -108,7 +115,7 @@ fn new(name: &str) -> Result<()> {
     template::create(Path::new(name), name)?;
     println!("Created {name}. Next:");
     println!("  cd {name}");
-    println!("  cargo build --target wasm32-unknown-unknown --release");
+    println!("  omnirt build");
     println!("  omnirt run");
     Ok(())
 }
@@ -128,9 +135,46 @@ fn open(path: &Path) -> Result<(Bundle, App)> {
     Ok((bundle, app))
 }
 
-fn build(dir: &Path, output: Option<PathBuf>) -> Result<()> {
+fn run_build_command(dir: &Path, command: &[String]) -> Result<()> {
+    let Some((program, args)) = command.split_first() else {
+        bail!("app.toml: `build.command` must not be empty");
+    };
+    eprintln!("Running {}", command.join(" "));
+    let status = std::process::Command::new(program)
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => anyhow::anyhow!(
+                "couldn't find `{program}` to run the build command: make sure it is installed and on your PATH, or skip it with --no-build"
+            ),
+            _ => anyhow::anyhow!("couldn't start build command `{program}`: {err}"),
+        })?;
+    if !status.success() {
+        match status.code() {
+            Some(code) => bail!(
+                "build command `{}` failed with exit code {code}; fix the build error above or skip it with --no-build",
+                command.join(" ")
+            ),
+            None => bail!(
+                "build command `{}` was terminated by a signal",
+                command.join(" ")
+            ),
+        }
+    }
+    Ok(())
+}
+
+fn build(dir: &Path, output: Option<PathBuf>, no_build: bool) -> Result<()> {
     if !dir.is_dir() {
         bail!("{} is not an app folder", dir.display());
+    }
+    if !no_build {
+        let manifest = Manifest::from_path(dir.join("app.toml"))
+            .with_context(|| format!("couldn't read the app in {}", dir.display()))?;
+        if let Some(build_cfg) = &manifest.build {
+            run_build_command(dir, &build_cfg.command)?;
+        }
     }
     // Loading the app first means a bundle that can't run is never written.
     let (bundle, _) = open(dir)?;
