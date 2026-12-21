@@ -35,6 +35,7 @@ Tested on:
 - [ ] `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` pass locally
 - [ ] Added or updated tests if behaviour changed
 - [ ] Updated the docs in `docs/` if I changed a format, a limit or a host function
+- [ ] My branch is up to date with `main`, and CI passed after the last update
 - [ ] I've read [CONTRIBUTING.md](https://github.com/IMGIITRoorkee/mergefest-omniruntime/blob/main/CONTRIBUTING.md) and filled in every section above
 - [ ] Tried the build from the preview comment
 
