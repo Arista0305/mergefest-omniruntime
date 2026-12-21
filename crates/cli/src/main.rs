@@ -15,6 +15,7 @@ use omnirt_bundle::Bundle;
 use omnirt_host::{ExecutionContext, HostError, Storage};
 use omnirt_manifest::Capability;
 use omnirt_runtime::{App, LimitExceeded, RunError, RunOptions, Runtime};
+use serde_json::json;
 
 mod person;
 mod template;
@@ -70,24 +71,32 @@ enum Command {
         /// Don't print the summary after running.
         #[arg(short, long)]
         quiet: bool,
+        /// Write one JSON result to stdout and send app logs to stderr.
+        #[arg(long)]
+        json: bool,
     },
     /// Check a .omni bundle or an app folder without running it.
     Verify {
         /// A .omni bundle, or an app folder with app.toml in it.
         #[arg(default_value = ".")]
         app: PathBuf,
+        /// Write one JSON result to stdout.
+        #[arg(long)]
+        json: bool,
     },
 }
 
 // Keep these in sync with docs/getting-started.md. Clap also uses 2 for usage errors.
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 enum Failure {
     Other = 1,
     Usage = 2,
     InvalidApp = 3,
-    Denied = 4,
-    Memory = 5,
-    Fuel = 6,
-    Timeout = 7,
+    CapabilityDenied = 4,
+    MemoryLimit = 5,
+    FuelLimit = 6,
+    TimeLimit = 7,
     Crash = 8,
     LogLimit = 9,
     Host = 10,
@@ -95,10 +104,59 @@ enum Failure {
 
 type Result<T> = std::result::Result<T, (Failure, anyhow::Error)>;
 
+fn failure(kind: Failure, err: anyhow::Error, json: bool) -> ExitCode {
+    let code = kind as u8;
+    if json {
+        // Some wrappers already include their source in their Display text.
+        let mut message = err.to_string();
+        for cause in err.chain().skip(1) {
+            let detail = cause.to_string();
+            if !message.ends_with(&detail) {
+                message.push_str(": ");
+                message.push_str(&detail);
+            }
+        }
+        let result = json!({
+            "ok": false,
+            "exit_code": code,
+            "error": kind,
+            "message": message,
+        });
+        println!("{result}");
+    } else {
+        eprintln!("error: {err:#}");
+    }
+    ExitCode::from(code)
+}
+
+// Clap can reject an argument before it gives us a parsed command. Honour --json
+// on those paths too, but never mistake a path after `--` for a flag.
+fn parse_error(err: clap::Error) -> ExitCode {
+    let mut args = std::env::args_os().skip(1);
+    if !matches!(
+        args.next().as_deref().and_then(|s| s.to_str()),
+        Some("run" | "verify")
+    ) || !args
+        .take_while(|arg| arg != "--")
+        .any(|arg| arg == "--json")
+    {
+        err.exit();
+    }
+    if err.exit_code() == 0 {
+        println!("{}", json!({"ok": true, "help": err.to_string()}));
+        return ExitCode::SUCCESS;
+    }
+    failure(Failure::Usage, err.into(), true)
+}
+
 fn main() -> ExitCode {
-    let result = match Cli::parse().command {
-        Command::New { name } => new(&name),
-        Command::Build { app, output } => build(&app, output),
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(err) => return parse_error(err),
+    };
+    let (json, result) = match cli.command {
+        Command::New { name } => (false, new(&name)),
+        Command::Build { app, output } => (false, build(&app, output)),
         Command::Run {
             app,
             grants,
@@ -106,16 +164,17 @@ fn main() -> ExitCode {
             as_person,
             repeat,
             quiet,
-        } => context(person.as_deref(), as_person)
-            .and_then(|context| run(&app, grants, context, repeat, quiet)),
-        Command::Verify { app } => verify(&app),
+            json,
+        } => (
+            json,
+            context(person.as_deref(), as_person)
+                .and_then(|context| run(&app, grants, context, repeat, quiet, json)),
+        ),
+        Command::Verify { app, json } => (json, verify(&app, json)),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
-        Err((kind, err)) => {
-            eprintln!("error: {err:#}");
-            ExitCode::from(kind as u8)
-        }
+        Err((kind, err)) => failure(kind, err, json),
     }
 }
 
@@ -182,6 +241,7 @@ fn run(
     context: ExecutionContext,
     repeat: u32,
     quiet: bool,
+    json: bool,
 ) -> Result<()> {
     let (_, app) = open(path)?;
     let allowed: BTreeSet<Capability> = grants.into_iter().collect();
@@ -201,7 +261,13 @@ fn run(
             allowed: allowed.clone(),
             storage: storage.clone(),
             context: context.clone(),
-            log: Arc::new(|line: &str| println!("{line}")),
+            log: Arc::new(move |line: &str| {
+                if json {
+                    eprintln!("{line}");
+                } else {
+                    println!("{line}");
+                }
+            }),
         };
         let report = app.run(options).map_err(|err| run_failure(err, &app))?;
         fuel += report.fuel_used;
@@ -209,8 +275,26 @@ fn run(
         granted = Some(report.granted);
     }
 
-    if let Some(granted) = granted.filter(|_| !quiet) {
-        let manifest = app.manifest();
+    let manifest = app.manifest();
+    if json {
+        let granted = granted.unwrap_or_default();
+        let capabilities: Vec<_> = manifest
+            .capabilities
+            .iter()
+            .filter(|&&c| granted.allows(c))
+            .map(|c| c.name())
+            .collect();
+        let result = json!({
+            "ok": true,
+            "name": manifest.name,
+            "version": manifest.version.to_string(),
+            "runs": repeat,
+            "fuel_used": fuel,
+            "elapsed_ms": elapsed.as_millis(),
+            "granted": capabilities,
+        });
+        println!("{result}");
+    } else if let Some(granted) = granted.filter(|_| !quiet) {
         let person = context
             .person
             .as_ref()
@@ -238,11 +322,11 @@ fn run_failure(err: RunError, app: &App) -> (Failure, anyhow::Error) {
                     capability.how_to_ask()
                 )
             };
-            return (Failure::Denied, anyhow!("{denied}\n{hint}"));
+            return (Failure::CapabilityDenied, anyhow!("{denied}\n{hint}"));
         }
-        RunError::Limit(LimitExceeded::Memory { .. }) => Failure::Memory,
-        RunError::Limit(LimitExceeded::Fuel { .. }) => Failure::Fuel,
-        RunError::Limit(LimitExceeded::Timeout { .. }) => Failure::Timeout,
+        RunError::Limit(LimitExceeded::Memory { .. }) => Failure::MemoryLimit,
+        RunError::Limit(LimitExceeded::Fuel { .. }) => Failure::FuelLimit,
+        RunError::Limit(LimitExceeded::Timeout { .. }) => Failure::TimeLimit,
         RunError::Crashed(_) => Failure::Crash,
         RunError::Host(HostError::LogLimit) => Failure::LogLimit,
         RunError::Host(_) => Failure::Host,
@@ -250,10 +334,20 @@ fn run_failure(err: RunError, app: &App) -> (Failure, anyhow::Error) {
     (kind, err.into())
 }
 
-fn verify(path: &Path) -> Result<()> {
+fn verify(path: &Path, json: bool) -> Result<()> {
     let (bundle, app) = open(path)?;
     let manifest = app.manifest();
-    println!("{} {} is ok", manifest.name, manifest.version);
-    println!("Digest {}", bundle.digest());
+    if json {
+        let result = json!({
+            "ok": true,
+            "name": manifest.name,
+            "version": manifest.version.to_string(),
+            "digest": bundle.digest().to_string(),
+        });
+        println!("{result}");
+    } else {
+        println!("{} {} is ok", manifest.name, manifest.version);
+        println!("Digest {}", bundle.digest());
+    }
     Ok(())
 }

@@ -91,6 +91,38 @@ It prints `Hello, Test Student!`. Without `--grant person.full_name`, the app is
 
 Put an endless loop (`loop {}`) in `run`, rebuild, and run it. It stops with "fuel limit exceeded". Set `fuel = 9_000_000_000_000` under `[limits]` and it is the time limit that stops it instead.
 
+## JSON output
+
+Use `omnirt run --json` or `omnirt verify --json` to get one JSON object on
+stdout. The [exit codes](#exit-codes) stay the same. App logs and notes go to
+stderr, so a script can read stdout directly.
+
+```sh
+omnirt verify --json hello_world-0.1.0.omni
+omnirt run --json --grant storage --repeat 3 >result.json 2>app.log
+```
+
+A successful verification gives the app name, version and bundle digest.
+A successful run reports the number of runs, total fuel and elapsed milliseconds,
+and the capabilities actually granted. Even with `--quiet`, the JSON result is
+printed. If a run fails, the command stops and prints only the failure object
+on stdout.
+
+These examples show a successful run, an exhausted fuel budget, a crash and a
+refused storage request, each from a separate invocation.
+
+```jsonl
+{"elapsed_ms":0,"fuel_used":4,"granted":[],"name":"hello","ok":true,"runs":1,"version":"0.1.0"}
+{"error":"fuel_limit","exit_code":6,"message":"fuel limit exceeded: the app used all 1000 units of fuel","ok":false}
+{"error":"crash","exit_code":8,"message":"the app crashed: wasm trap: wasm `unreachable` instruction executed","ok":false}
+{"error":"capability_denied","exit_code":4,"message":"the app called `omnirt.storage_get`, which needs the `storage` capability, but it was not granted\nIf you trust this app, allow it with --grant storage","ok":false}
+```
+
+Check `ok` first. On failure, branch on `error` or `exit_code`. The `message`
+is for people and can change. The four limit errors are `memory_limit`,
+`fuel_limit`, `time_limit` and `log_limit`. Other errors are `capability_denied`,
+`crash`, `invalid_app`, `usage`, `host` and `other`.
+
 ## Exit codes
 
 Scripts can check the exit status of `omnirt` without parsing stderr. In a shell,
