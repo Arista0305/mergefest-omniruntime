@@ -4,21 +4,26 @@
 //!
 //! ```text
 //! hello_world-0.1.0.omni
-//! ├── omnirt-bundle.json   the index: the format version, and every file's size and BLAKE3 hash
+//! ├── omnirt-bundle.json     the index: the format version, and every file's size and BLAKE3 hash
+//! ├── omnirt-signature.json  optional Ed25519 signature over the index digest
 //! ├── app.toml
-//! └── hello.wasm           the entry named in app.toml
+//! └── hello.wasm             the entry named in app.toml
 //! ```
 //!
-//! The index always comes first, and the files follow in order of their paths. Every tar
-//! header is written the same way (mode 0644, owner 0, time 0), so packing the same app
-//! twice gives the same bytes. The bundle's [`Digest`] is the BLAKE3 hash of the index,
-//! which lists the hash of every file, so it changes if any byte of any file does.
+//! The index always comes first, followed optionally by `omnirt-signature.json` for signed
+//! bundles, and then the files in order of their paths. Every tar header is written the
+//! same way (mode 0644, owner 0, time 0), so packing the same app twice gives the same
+//! bytes. The bundle's [`Digest`] is the BLAKE3 hash of the index, which lists the hash of
+//! every file, so it changes if any byte of any file does (and stays the same when a bundle
+//! is signed).
 //!
-//! [`Bundle::read`] checks everything before anything is used: the index comes first, it
-//! lists exactly the files present, every hash matches, and every path stays inside the
-//! bundle.
+//! [`Bundle::read`] checks everything before anything is used: the index comes first, any
+//! signature is strictly verified against the index digest, the index lists exactly the
+//! application files present, every hash matches, and every path stays inside the bundle.
 //!
 //! The full format is in `docs/application-format.md`.
+
+mod signing;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -29,6 +34,8 @@ use std::path::{Path, PathBuf};
 use omnirt_manifest::{Manifest, ManifestError};
 use serde::{Deserialize, Serialize};
 
+pub use signing::{BundleSignature, PublicKey, SIGNATURE_PATH, SigningKey, parse_trusted_keys};
+
 /// The bundle format this crate writes and reads.
 pub const FORMAT_VERSION: u32 = 1;
 /// The name of the index, the first file in every bundle.
@@ -38,7 +45,7 @@ pub const MANIFEST_PATH: &str = "app.toml";
 /// The most bytes of files a bundle may hold.
 pub const MAX_BUNDLE_BYTES: u64 = 64 * 1024 * 1024;
 
-/// Why a bundle couldn't be made, read or unpacked.
+/// Why a bundle couldn't be made, read, signed or unpacked.
 #[derive(Debug, thiserror::Error)]
 pub enum BundleError {
     /// A file couldn't be read or written.
@@ -55,6 +62,12 @@ pub enum BundleError {
     /// A file's contents don't match the hash in the index.
     #[error("`{0}` doesn't match its hash in the index: the bundle is corrupted or was changed")]
     HashMismatch(String),
+    /// The bundle's Ed25519 signature is invalid or does not match the bundle contents.
+    #[error("invalid bundle signature: {0}")]
+    InvalidSignature(String),
+    /// A public or private signing key is invalid.
+    #[error("invalid key: {0}")]
+    InvalidKey(String),
     /// `app.toml` is invalid.
     #[error("{0}")]
     Manifest(#[from] ManifestError),
@@ -70,6 +83,13 @@ fn invalid(message: impl fmt::Display) -> BundleError {
 /// The BLAKE3 hash that identifies a bundle's contents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Digest(blake3::Hash);
+
+impl Digest {
+    /// The raw 32-byte BLAKE3 digest.
+    pub fn as_bytes(&self) -> &[u8; 32] {
+        self.0.as_bytes()
+    }
+}
 
 impl fmt::Display for Digest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -93,11 +113,13 @@ struct IndexEntry {
     blake3: String,
 }
 
-/// A checked app: its manifest and every file, held in memory.
+/// A checked app: its manifest, every file, and an optional verified signature, held in
+/// memory.
 #[derive(Clone, Debug)]
 pub struct Bundle {
     manifest: Manifest,
     files: BTreeMap<String, Vec<u8>>,
+    signature: Option<BundleSignature>,
 }
 
 impl Bundle {
@@ -139,7 +161,11 @@ impl Bundle {
         if !files.contains_key(&manifest.entry) {
             return Err(BundleError::NoEntry(manifest.entry));
         }
-        Ok(Self { manifest, files })
+        Ok(Self {
+            manifest,
+            files,
+            signature: None,
+        })
     }
 
     /// The app's manifest.
@@ -158,6 +184,24 @@ impl Bundle {
     /// Every file, keyed by its path in the bundle.
     pub fn files(&self) -> &BTreeMap<String, Vec<u8>> {
         &self.files
+    }
+
+    /// The verified Ed25519 signature attached to this bundle, if it is signed.
+    pub fn signature(&self) -> Option<&BundleSignature> {
+        self.signature.as_ref()
+    }
+
+    /// The public key that signed this bundle, if it is signed.
+    pub fn signer(&self) -> Option<PublicKey> {
+        self.signature.as_ref().map(BundleSignature::public_key)
+    }
+
+    /// Returns a signed copy of this bundle using `key`. The bundle's [`Digest`] is
+    /// unchanged.
+    pub fn sign(&self, key: &SigningKey) -> Self {
+        let mut signed = self.clone();
+        signed.signature = Some(BundleSignature::sign(self.digest(), key));
+        signed
     }
 
     /// The file name a bundle of this app should have, e.g. `hello_world-0.1.0.omni`.
@@ -187,12 +231,16 @@ impl Bundle {
         Digest(blake3::hash(&self.index_bytes()))
     }
 
-    /// The bundle as bytes. The same files always give the same bytes.
+    /// The bundle as bytes. The same files (and signature, if any) always give the same
+    /// bytes.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut builder = tar::Builder::new(Vec::new());
         // Writing to a Vec can only fail if a path is too long for tar, and
         // `check_path` has already ruled that out.
         let _ = append(&mut builder, INDEX_PATH, &self.index_bytes());
+        if let Some(sig) = &self.signature {
+            let _ = append(&mut builder, SIGNATURE_PATH, &sig.to_json_bytes());
+        }
         for (path, data) in &self.files {
             let _ = append(&mut builder, path, data);
         }
@@ -208,7 +256,7 @@ impl Bundle {
         })
     }
 
-    /// Reads and checks a bundle.
+    /// Reads and checks a bundle, including its signature if present.
     pub fn read(input: impl Read) -> Result<Self, BundleError> {
         let mut archive = tar::Archive::new(input);
         let mut entries = archive.entries().map_err(invalid)?;
@@ -220,7 +268,9 @@ impl Bundle {
         if entry_path(&first)? != INDEX_PATH {
             return Err(invalid(format!("the first file must be {INDEX_PATH}")));
         }
-        let index: Index = serde_json::from_slice(&read_entry(&mut first)?)
+        let raw_index = read_entry(&mut first)?;
+        let index_digest = Digest(blake3::hash(&raw_index));
+        let index: Index = serde_json::from_slice(&raw_index)
             .map_err(|e| invalid(format!("{INDEX_PATH} can't be read: {e}")))?;
         if index.format != FORMAT_VERSION {
             return Err(invalid(format!(
@@ -234,10 +284,23 @@ impl Bundle {
             .map(|entry| (entry.path.clone(), entry))
             .collect();
 
+        let mut signature = None;
         let mut files = BTreeMap::new();
-        for entry in entries {
+        for (idx, entry) in entries.enumerate() {
             let mut entry = entry.map_err(invalid)?;
             let path = entry_path(&entry)?;
+            if path == SIGNATURE_PATH {
+                if idx != 0 || signature.is_some() {
+                    return Err(invalid(format!(
+                        "{SIGNATURE_PATH} must appear at most once, right after {INDEX_PATH}"
+                    )));
+                }
+                let data = read_entry(&mut entry)?;
+                let sig = BundleSignature::from_json_bytes(&data)?;
+                sig.verify(index_digest)?;
+                signature = Some(sig);
+                continue;
+            }
             // Removing it means a second copy of the same path is refused too.
             let listed = expected.remove(&path).ok_or_else(|| {
                 invalid(format!(
@@ -258,7 +321,9 @@ impl Bundle {
             )));
         }
         // Checks the paths, the total size and the manifest.
-        Self::from_files(files)
+        let mut bundle = Self::from_files(files)?;
+        bundle.signature = signature;
+        Ok(bundle)
     }
 
     /// Reads and checks the bundle at `path`.
@@ -301,6 +366,7 @@ fn check_path(path: &str) -> Result<(), BundleError> {
     let bad = path.is_empty()
         || path.len() > 255
         || path == INDEX_PATH
+        || path == SIGNATURE_PATH
         || path.starts_with('/')
         || path.contains(['\\', ':', '\0'])
         || path
@@ -384,10 +450,12 @@ mod tests {
         let original = bundle();
         assert_eq!(original.to_bytes(), bundle().to_bytes());
         assert_eq!(original.file_name(), "hello_world-0.1.0.omni");
+        assert_eq!(original.signer(), None);
 
         let read = Bundle::read(original.to_bytes().as_slice()).unwrap();
         assert_eq!(read.files(), original.files());
         assert_eq!(read.digest(), original.digest());
+        assert_eq!(read.signer(), None);
 
         let dir = tempfile::tempdir().unwrap();
         read.extract_to(dir.path()).unwrap();
@@ -396,6 +464,110 @@ mod tests {
             original.digest()
         );
         assert!(read.extract_to(dir.path()).is_err(), "never overwrites");
+    }
+
+    #[test]
+    fn signs_and_verifies_a_bundle_preserving_its_digest() {
+        let key = SigningKey::generate();
+        let unsigned = bundle();
+        let signed = unsigned.sign(&key);
+
+        assert_eq!(signed.digest(), unsigned.digest());
+        assert_eq!(signed.signer(), Some(key.public_key()));
+        assert_eq!(signed.to_bytes(), unsigned.sign(&key).to_bytes());
+
+        let read = Bundle::read(signed.to_bytes().as_slice()).unwrap();
+        assert_eq!(read.digest(), unsigned.digest());
+        assert_eq!(read.signer(), Some(key.public_key()));
+        assert_eq!(read.files(), unsigned.files());
+    }
+
+    #[test]
+    fn refuses_tampered_file_index_or_signature() {
+        let key = SigningKey::generate();
+        let other_key = SigningKey::generate();
+        let original = bundle();
+        let signed = original.sign(&key);
+        let index = original.index_bytes();
+        let sig_bytes = signed.signature().unwrap().to_json_bytes();
+
+        // 1. Tamper with an app file.
+        let mut bad_wasm = WASM.to_vec();
+        bad_wasm[0] ^= 0xff;
+        let tampered_file = raw_tar(&[
+            (INDEX_PATH, index.as_slice()),
+            (SIGNATURE_PATH, sig_bytes.as_slice()),
+            (MANIFEST_PATH, MANIFEST.as_bytes()),
+            ("hello.wasm", bad_wasm.as_slice()),
+        ]);
+        assert!(matches!(
+            Bundle::read(tampered_file.as_slice()),
+            Err(BundleError::HashMismatch(_))
+        ));
+
+        // 2. Tamper with the index (re-hashed file, old signature).
+        let mut modified_bundle_files = original.files().clone();
+        modified_bundle_files.insert("hello.wasm".to_owned(), bad_wasm.clone());
+        let new_index = Bundle::from_files(modified_bundle_files)
+            .unwrap()
+            .index_bytes();
+        let tampered_index = raw_tar(&[
+            (INDEX_PATH, new_index.as_slice()),
+            (SIGNATURE_PATH, sig_bytes.as_slice()),
+            (MANIFEST_PATH, MANIFEST.as_bytes()),
+            ("hello.wasm", bad_wasm.as_slice()),
+        ]);
+        assert!(matches!(
+            Bundle::read(tampered_index.as_slice()),
+            Err(BundleError::InvalidSignature(_))
+        ));
+
+        // 3. Tamper with a byte in the signature JSON (flip a hex digit).
+        let mut bad_sig_str = String::from_utf8(sig_bytes.clone()).unwrap();
+        let sig_pos = bad_sig_str.rfind("\"signature\":\"").unwrap() + "\"signature\":\"".len();
+        let flipped = if bad_sig_str.as_bytes()[sig_pos] == b'0' {
+            "1"
+        } else {
+            "0"
+        };
+        bad_sig_str.replace_range(sig_pos..sig_pos + 1, flipped);
+        let tampered_sig = raw_tar(&[
+            (INDEX_PATH, index.as_slice()),
+            (SIGNATURE_PATH, bad_sig_str.as_bytes()),
+            (MANIFEST_PATH, MANIFEST.as_bytes()),
+            ("hello.wasm", WASM),
+        ]);
+        assert!(matches!(
+            Bundle::read(tampered_sig.as_slice()),
+            Err(BundleError::InvalidSignature(_))
+        ));
+
+        // 4. Swap public key in signature JSON for another valid key.
+        let swapped_sig_str = String::from_utf8(sig_bytes.clone())
+            .unwrap()
+            .replace(&key.public_key().to_hex(), &other_key.public_key().to_hex());
+        let swapped_key = raw_tar(&[
+            (INDEX_PATH, index.as_slice()),
+            (SIGNATURE_PATH, swapped_sig_str.as_bytes()),
+            (MANIFEST_PATH, MANIFEST.as_bytes()),
+            ("hello.wasm", WASM),
+        ]);
+        assert!(matches!(
+            Bundle::read(swapped_key.as_slice()),
+            Err(BundleError::InvalidSignature(_))
+        ));
+
+        // 5. Put signature in the wrong position (after app files).
+        let wrong_pos = raw_tar(&[
+            (INDEX_PATH, index.as_slice()),
+            (MANIFEST_PATH, MANIFEST.as_bytes()),
+            ("hello.wasm", WASM),
+            (SIGNATURE_PATH, sig_bytes.as_slice()),
+        ]);
+        assert!(matches!(
+            Bundle::read(wrong_pos.as_slice()),
+            Err(BundleError::Invalid(_))
+        ));
     }
 
     #[test]
@@ -414,7 +586,13 @@ mod tests {
 
     #[test]
     fn refuses_paths_that_leave_the_bundle() {
-        for path in ["../evil.wasm", "/etc/passwd", "a/../../evil", "a\\b"] {
+        for path in [
+            "../evil.wasm",
+            "/etc/passwd",
+            "a/../../evil",
+            "a\\b",
+            SIGNATURE_PATH,
+        ] {
             let mut files = bundle().files().clone();
             files.insert(path.to_owned(), b"x".to_vec());
             assert!(Bundle::from_files(files).is_err(), "{path}");

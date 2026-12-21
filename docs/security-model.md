@@ -23,6 +23,7 @@ Compute, use memory up to its limit, and call `log`, `storage_get`, `storage_set
 | Leaving something behind for the next run | A new instance every run | `runtime` |
 | A changed bundle | A BLAKE3 hash of every file, checked before use | `bundle` |
 | A bundle that writes outside its folder | Paths are checked; unpacking never overwrites | `bundle` |
+| Running a bundle from an untrusted or forged publisher | Optional Ed25519 signature over the bundle digest, enforced with `--trusted-key` | `bundle`, `cli` |
 
 ## What it relies on
 
@@ -31,7 +32,7 @@ Wasmtime being correct. A bug in Wasmtime can break everything above, so keep it
 ## Known limits
 
 - **omnirt doesn't know who anyone is.** The person in a run is whatever the host says. `omnirt run --person` and `--as` are for testing, and anyone can write any name in a person file. Checking identity is Omniport's job.
-- **Bundles aren't signed.** The digest shows a bundle hasn't changed since it was built, not who built it.
+- **Bundle signing is opt-in by default.** `omnirt run` accepts unsigned bundles unless `--trusted-key` is passed; managing and distributing trusted public keys is up to the host.
 - **An app is known by its name.** Two apps with the same name share storage.
 - **Storage is in memory only.** It's gone when `omnirt` exits.
 - **Fuel doesn't count time inside host functions.** The time limit still applies.

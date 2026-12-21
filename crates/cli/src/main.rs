@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use anyhow::{Context, anyhow};
 use clap::{Parser, Subcommand};
-use omnirt_bundle::Bundle;
+use omnirt_bundle::{Bundle, PublicKey, SigningKey, parse_trusted_keys};
 use omnirt_host::{ExecutionContext, HostError, Storage};
 use omnirt_manifest::Capability;
 use omnirt_runtime::{App, LimitExceeded, RunError, RunOptions, Runtime};
@@ -48,6 +48,24 @@ enum Command {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
+    /// Generate an Ed25519 key pair for signing and verifying bundles.
+    Keygen {
+        /// Where to write the private key. The public key is written alongside it with a
+        /// `.pub` suffix (for example, `omnirt.key` and `omnirt.key.pub`).
+        #[arg(short, long, value_name = "FILE", default_value = "omnirt.key")]
+        output: PathBuf,
+    },
+    /// Sign a .omni bundle with an Ed25519 private key.
+    Sign {
+        /// The .omni bundle to sign.
+        bundle: PathBuf,
+        /// The private signing key file created by `omnirt keygen`.
+        #[arg(short, long, value_name = "FILE")]
+        key: PathBuf,
+        /// Where to write the signed bundle. Defaults to overwriting the input bundle.
+        #[arg(short, long, value_name = "FILE")]
+        output: Option<PathBuf>,
+    },
     /// Run an app from a .omni bundle or an app folder.
     Run {
         /// A .omni bundle, or an app folder with app.toml in it.
@@ -63,6 +81,10 @@ enum Command {
         /// Run the app as a ready-made test person.
         #[arg(long = "as", value_name = "PERSON")]
         as_person: Option<TestPerson>,
+        /// Require the bundle to be signed by this public key (`ed25519:...`) or a key in
+        /// this file. May be passed more than once.
+        #[arg(long = "trusted-key", value_name = "KEY_OR_FILE")]
+        trusted_keys: Vec<String>,
         /// Run the app this many times. Each run starts with fresh memory; only storage
         /// is kept between runs.
         #[arg(long, default_value_t = 1)]
@@ -76,6 +98,10 @@ enum Command {
         /// A .omni bundle, or an app folder with app.toml in it.
         #[arg(default_value = ".")]
         app: PathBuf,
+        /// Require the bundle to be signed by this public key (`ed25519:...`) or a key in
+        /// this file. May be passed more than once.
+        #[arg(long = "trusted-key", value_name = "KEY_OR_FILE")]
+        trusted_keys: Vec<String>,
     },
 }
 
@@ -99,16 +125,23 @@ fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::New { name } => new(&name),
         Command::Build { app, output } => build(&app, output),
+        Command::Keygen { output } => keygen(&output),
+        Command::Sign {
+            bundle,
+            key,
+            output,
+        } => sign(&bundle, &key, output),
         Command::Run {
             app,
             grants,
             person,
             as_person,
+            trusted_keys,
             repeat,
             quiet,
         } => context(person.as_deref(), as_person)
-            .and_then(|context| run(&app, grants, context, repeat, quiet)),
-        Command::Verify { app } => verify(&app),
+            .and_then(|context| run(&app, grants, context, &trusted_keys, repeat, quiet)),
+        Command::Verify { app, trusted_keys } => verify(&app, &trusted_keys),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -165,6 +198,107 @@ fn build(dir: &Path, output: Option<PathBuf>) -> Result<()> {
     Ok(())
 }
 
+fn keygen(output: &Path) -> Result<()> {
+    let mut pub_os = output.as_os_str().to_os_string();
+    pub_os.push(".pub");
+    let pub_path = PathBuf::from(pub_os);
+    if output.exists() {
+        return Err((
+            Failure::Other,
+            anyhow!(
+                "{} already exists; refusing to overwrite an existing key",
+                output.display()
+            ),
+        ));
+    }
+    if pub_path.exists() {
+        return Err((
+            Failure::Other,
+            anyhow!(
+                "{} already exists; refusing to overwrite an existing public key",
+                pub_path.display()
+            ),
+        ));
+    }
+    let key = SigningKey::generate();
+    key.write_to_path(output)
+        .with_context(|| format!("couldn't write private key to {}", output.display()))
+        .map_err(|err| (Failure::Other, err))?;
+    key.public_key()
+        .write_to_path(&pub_path)
+        .with_context(|| format!("couldn't write public key to {}", pub_path.display()))
+        .map_err(|err| (Failure::Other, err))?;
+    println!(
+        "Wrote private key to {} (keep this secret)",
+        output.display()
+    );
+    println!("Wrote public key to {}", pub_path.display());
+    println!("Public key {}", key.public_key());
+    Ok(())
+}
+
+fn sign(bundle_path: &Path, key_path: &Path, output: Option<PathBuf>) -> Result<()> {
+    if bundle_path.is_dir() {
+        return Err((
+            Failure::InvalidApp,
+            anyhow!(
+                "{} is a folder, not a .omni bundle: run `omnirt build` first",
+                bundle_path.display()
+            ),
+        ));
+    }
+    let bundle = Bundle::read_path(bundle_path)
+        .with_context(|| format!("couldn't read {}", bundle_path.display()))
+        .map_err(|err| (Failure::InvalidApp, err))?;
+    let key = SigningKey::read_path(key_path)
+        .with_context(|| format!("couldn't read signing key {}", key_path.display()))
+        .map_err(|err| (Failure::Usage, err))?;
+    let signed = bundle.sign(&key);
+    let dest = output.as_deref().unwrap_or(bundle_path);
+    signed
+        .write_to_path(dest)
+        .with_context(|| format!("couldn't write signed bundle to {}", dest.display()))
+        .map_err(|err| (Failure::Other, err))?;
+    println!("Signed {}", dest.display());
+    println!("Digest {}", signed.digest());
+    println!("Signed by {}", key.public_key());
+    Ok(())
+}
+
+fn load_trusted_keys(specs: &[String]) -> Result<BTreeSet<PublicKey>> {
+    let mut trusted = BTreeSet::new();
+    for spec in specs {
+        let keys = parse_trusted_keys(spec)
+            .with_context(|| format!("invalid --trusted-key `{spec}`"))
+            .map_err(|err| (Failure::Usage, err))?;
+        trusted.extend(keys);
+    }
+    Ok(trusted)
+}
+
+fn check_trusted_signer(path: &Path, bundle: &Bundle, trusted: &BTreeSet<PublicKey>) -> Result<()> {
+    if trusted.is_empty() {
+        return Ok(());
+    }
+    match bundle.signer() {
+        None => Err((
+            Failure::InvalidApp,
+            anyhow!(
+                "{} is not signed, and --trusted-key was given",
+                path.display()
+            ),
+        )),
+        Some(signer) if !trusted.contains(&signer) => Err((
+            Failure::InvalidApp,
+            anyhow!(
+                "{} is signed by {signer}, which is not in the trusted keys",
+                path.display()
+            ),
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
 /// The execution context from `--person` or `--as`: who the app runs as.
 fn context(file: Option<&Path>, test_person: Option<TestPerson>) -> Result<ExecutionContext> {
     Ok(match (file, test_person) {
@@ -180,10 +314,22 @@ fn run(
     path: &Path,
     grants: Vec<Capability>,
     context: ExecutionContext,
+    trusted_specs: &[String],
     repeat: u32,
     quiet: bool,
 ) -> Result<()> {
-    let (_, app) = open(path)?;
+    let trusted = load_trusted_keys(trusted_specs)?;
+    if !trusted.is_empty() && path.is_dir() {
+        return Err((
+            Failure::InvalidApp,
+            anyhow!(
+                "{} is an app folder, not a signed .omni bundle; pack and sign it first or omit --trusted-key",
+                path.display()
+            ),
+        ));
+    }
+    let (bundle, app) = open(path)?;
+    check_trusted_signer(path, &bundle, &trusted)?;
     let allowed: BTreeSet<Capability> = grants.into_iter().collect();
     if context.person.is_none() && allowed.iter().any(|c| c.is_data_point()) {
         eprintln!(
@@ -250,10 +396,25 @@ fn run_failure(err: RunError, app: &App) -> (Failure, anyhow::Error) {
     (kind, err.into())
 }
 
-fn verify(path: &Path) -> Result<()> {
+fn verify(path: &Path, trusted_specs: &[String]) -> Result<()> {
+    let trusted = load_trusted_keys(trusted_specs)?;
+    if !trusted.is_empty() && path.is_dir() {
+        return Err((
+            Failure::InvalidApp,
+            anyhow!(
+                "{} is an app folder, not a signed .omni bundle; pack and sign it first or omit --trusted-key",
+                path.display()
+            ),
+        ));
+    }
     let (bundle, app) = open(path)?;
+    check_trusted_signer(path, &bundle, &trusted)?;
     let manifest = app.manifest();
     println!("{} {} is ok", manifest.name, manifest.version);
     println!("Digest {}", bundle.digest());
+    match bundle.signer() {
+        Some(signer) => println!("Signed by {signer}"),
+        None => println!("Unsigned"),
+    }
     Ok(())
 }
