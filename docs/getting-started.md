@@ -53,7 +53,10 @@ pub extern "C" fn run() {
 }
 ```
 
-Rebuild and run it. The app is stopped as soon as it touches storage, and omnirt tells you why: `app.toml` doesn't ask for storage. Set `storage = true` under `[capabilities]` and try again. It's still stopped, because asking isn't enough. Whoever runs the app decides:
+Rebuild the Wasm module and run `omnirt verify`. The app is refused during loading
+because `app.toml` doesn't ask for storage. Set `storage = true` under `[capabilities]`,
+then run `omnirt verify` again. The app now loads. To let it use storage while it runs,
+grant the capability on the command line:
 
 ```sh
 omnirt run --grant storage --repeat 3

@@ -2,7 +2,18 @@
 
 An app can compute and log without asking anyone. Anything more needs a **capability**: a permission for one thing, such as using storage or reading the name of the person using the app.
 
-## Asking isn't enough
+## What the loader checks
+
+When an app loads, every import that requires a fixed capability must have that capability
+declared in `app.toml`. For example, importing `omnirt.storage_get` requires
+`storage = true` under `[capabilities]`. An app that imports `omnirt.data_point_get`
+must declare at least one supported entry in `data_points`. The specific data point
+depends on the function argument and is checked when the app calls it.
+
+`omnirt build` and `omnirt verify` both load the app, so they report missing declarations
+before the app runs.
+
+## What each call checks
 
 Two sets decide what an app gets in a run:
 

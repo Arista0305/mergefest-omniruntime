@@ -56,6 +56,41 @@ fn build_verify_and_run_hello_world() {
 }
 
 #[test]
+fn build_and_verify_refuse_an_undeclared_storage_import() {
+    let dir = tempfile::tempdir().unwrap();
+    make_app(dir.path(), "counter", "counter", "");
+    let app = dir.path().join("counter");
+    let bundle = "counter/counter-0.1.0.omni";
+
+    let built = omnirt(dir.path(), &["build", "counter"]);
+    assert!(!built.status.success());
+    assert!(!dir.path().join(bundle).exists());
+    let verified_folder = omnirt(dir.path(), &["verify", "counter"]);
+
+    // A bundle made without the load-time check must also be refused.
+    omnirt_bundle::Bundle::from_dir(&app)
+        .unwrap()
+        .write_to_path(dir.path().join(bundle))
+        .unwrap();
+    let verified_bundle = omnirt(dir.path(), &["verify", bundle]);
+
+    for refused in [built, verified_folder, verified_bundle] {
+        assert!(!refused.status.success());
+        let error = stderr(&refused);
+        assert!(error.contains("omnirt.storage_get"), "{error}");
+        assert_eq!(
+            error.matches("needs the `storage` capability").count(),
+            1,
+            "{error}"
+        );
+        assert!(
+            error.contains("add `storage = true` under [capabilities] in app.toml"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn new_creates_an_app_with_a_valid_manifest() {
     let dir = tempfile::tempdir().unwrap();
     let created = omnirt(dir.path(), &["new", "my_app"]);
@@ -144,12 +179,15 @@ fn an_app_that_doesnt_ask_for_a_data_point_is_told_how_to() {
         ],
     );
     assert!(!refused.status.success());
+    assert!(stdout(&refused).is_empty());
+    let error = stderr(&refused);
+    assert!(error.contains("omnirt.data_point_get"), "{error}");
+    assert!(error.contains("asks for no data points"), "{error}");
     assert!(
-        stderr(&refused)
-            .contains(r#"add `data_points = ["person.full_name"]` under [capabilities]"#),
-        "{}",
-        stderr(&refused)
+        error.contains(r#"`data_points = ["person.full_name"]`"#),
+        "{error}"
     );
+    assert!(error.contains("supported: person.full_name"), "{error}");
 }
 
 #[test]
