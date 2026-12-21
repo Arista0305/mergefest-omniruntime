@@ -77,7 +77,7 @@ memory_mb = 0
     .unwrap();
 
     let output = omnirt(dir.path(), &["verify"]);
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(3));
     let error = stderr(&output);
     let lines: Vec<_> = error.lines().collect();
     assert_eq!(lines.len(), 4, "{error}");
