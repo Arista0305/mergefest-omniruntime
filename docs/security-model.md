@@ -36,7 +36,7 @@ Wasmtime being correct. A bug in Wasmtime can break everything above, so keep it
 - **Storage is in memory only.** It's gone when `omnirt` exits.
 - **Fuel doesn't count time inside host functions.** The time limit still applies.
 - **The time limit is checked every 10 ms**, so a run may go slightly over.
-- **Only successful runs report memory use.** The summary's peak memory is the memory the app reserved (its memories' sizes added up), not what it touched. A run that stops for a memory limit says how much the app asked for; one that stops for fuel, time or a crash says nothing about memory.
+- **Only successful runs report memory use.** The summary's peak memory is the memory the app reserved (the size of its memory), not what it touched. A run that stops for a memory limit says how much the app asked for; one that stops for fuel, time or a crash says nothing about memory.
 - **Limits are per run.** Nothing limits how many runs a host starts at once.
 
 If you find a way around something in the table, please report it as described in [SECURITY.md](../SECURITY.md).

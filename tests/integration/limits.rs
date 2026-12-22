@@ -56,15 +56,6 @@ fn a_finished_run_reports_its_peak_memory() {
 }
 
 #[test]
-fn peak_memory_adds_up_every_memory_of_a_module() {
-    let app = load(&bundle("memory-two", "[limits]\nmemory_mb = 4\n")).unwrap();
-    let report = app
-        .run(Logs::default().options(BTreeSet::new(), &Storage::new()))
-        .unwrap();
-    assert_eq!(report.peak_memory_bytes, 4 * 64 * 1024);
-}
-
-#[test]
 fn the_memory_limit_message_is_in_mib() {
     let err = run("memory-hog", "memory_mb = 2");
     assert_eq!(

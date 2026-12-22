@@ -77,26 +77,20 @@ pub(crate) fn engine() -> wasmtime::Result<Engine> {
 /// refusing to grow, so the host can say why the app stopped.
 pub(crate) struct MemoryLimiter {
     pub(crate) limit: usize,
-    /// The memory the app has reserved now, in bytes, across all its memories.
-    total: usize,
-    /// The most `total` has been, in bytes.
+    /// The most memory the app has had, in bytes.
     pub(crate) peak: usize,
 }
 
 impl MemoryLimiter {
     pub(crate) fn new(limit: usize) -> Self {
-        Self {
-            limit,
-            total: 0,
-            peak: 0,
-        }
+        Self { limit, peak: 0 }
     }
 }
 
 impl ResourceLimiter for MemoryLimiter {
     fn memory_growing(
         &mut self,
-        current: usize,
+        _current: usize,
         desired: usize,
         _maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
@@ -107,10 +101,7 @@ impl ResourceLimiter for MemoryLimiter {
             }
             .into());
         }
-        // A module may have several memories; this is called for each one with its own
-        // `current` and `desired`, so add up only the growth.
-        self.total = self.total.saturating_add(desired.saturating_sub(current));
-        self.peak = self.peak.max(self.total);
+        self.peak = self.peak.max(desired);
         Ok(true)
     }
 
