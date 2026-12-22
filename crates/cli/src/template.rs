@@ -19,8 +19,10 @@ name = "{name}"
 version = "0.1.0"
 description = "A new OmniRuntime app"
 
+[build]
+command = ["cargo", "build", "--target", "wasm32-unknown-unknown", "--release"]
+
 [execution]
-# Built by `cargo build --target wasm32-unknown-unknown --release`.
 entry = "target/wasm32-unknown-unknown/release/{crate_name}.wasm"
 
 [limits]
@@ -68,7 +70,7 @@ pub extern "C" fn run() {
 }
 "#,
     ),
-    (".gitignore", "target/\n*.omni\n.omnirt/\n"),
+    (".gitignore", "target/\n*.omni\n*.key\n.omnirt/\n"),
     (
         "README.md",
         r#"# {name}
@@ -77,9 +79,8 @@ An app for [OmniRuntime]({guest_git}).
 
 ```sh
 rustup target add wasm32-unknown-unknown   # once
-cargo build --target wasm32-unknown-unknown --release
+omnirt build    # compile and pack it into {name}-0.1.0.omni
 omnirt run      # run it
-omnirt build    # pack it into {name}-0.1.0.omni
 ```
 "#,
     ),

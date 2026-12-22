@@ -69,7 +69,7 @@ pub enum BundleError {
     #[error("invalid key: {0}")]
     InvalidKey(String),
     /// `app.toml` is invalid.
-    #[error("{0}")]
+    #[error(transparent)]
     Manifest(#[from] ManifestError),
     /// The entry named in `app.toml` is missing.
     #[error("app.toml names `{0}` as the entry, but it's not in the app")]
@@ -269,7 +269,6 @@ impl Bundle {
             return Err(invalid(format!("the first file must be {INDEX_PATH}")));
         }
         let raw_index = read_entry(&mut first)?;
-        let index_digest = Digest(blake3::hash(&raw_index));
         let index: Index = serde_json::from_slice(&raw_index)
             .map_err(|e| invalid(format!("{INDEX_PATH} can't be read: {e}")))?;
         if index.format != FORMAT_VERSION {
@@ -297,7 +296,6 @@ impl Bundle {
                 }
                 let data = read_entry(&mut entry)?;
                 let sig = BundleSignature::from_json_bytes(&data)?;
-                sig.verify(index_digest)?;
                 signature = Some(sig);
                 continue;
             }
@@ -322,6 +320,9 @@ impl Bundle {
         }
         // Checks the paths, the total size and the manifest.
         let mut bundle = Self::from_files(files)?;
+        if let Some(sig) = &signature {
+            sig.verify(bundle.digest())?;
+        }
         bundle.signature = signature;
         Ok(bundle)
     }

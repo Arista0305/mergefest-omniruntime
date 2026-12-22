@@ -15,7 +15,7 @@ Compute, use memory up to its limit, and call `log`, `storage_get`, `storage_set
 | Using storage without permission | `Grants::require` first in every storage function | `host` |
 | Reading information about the person without permission | `data_point_get` checks the data point was granted before it looks at the person, and only ever returns that one value | `host` |
 | Passing bad pointers to the host | Every pointer and length is checked against the app's memory | `host` |
-| Using all the memory | Growing past `memory_mb` stops the app | `runtime` |
+| Using all the memory | Growing past `memory_mb` stops the app, and a module may have only one memory | `runtime` |
 | Endless loops | Fuel, and a time limit | `runtime` |
 | Flooding the log | 1 MiB of log output per run | `host` |
 | Filling the host's memory with storage | 1 MiB of storage per app | `host` |
@@ -31,6 +31,7 @@ Wasmtime being correct. A bug in Wasmtime can break everything above, so keep it
 
 ## Known limits
 
+- **`omnirt build` runs the `[build]` command from `app.toml` on your machine.** Only run `omnirt build` on app folders you trust, or pass `--no-build` to skip it. `omnirt run` and `omnirt verify` never execute this command.
 - **omnirt doesn't know who anyone is.** The person in a run is whatever the host says. `omnirt run --person` and `--as` are for testing, and anyone can write any name in a person file. Checking identity is Omniport's job.
 - **Bundle signing is opt-in by default.** `omnirt run` accepts unsigned bundles unless `--trusted-key` is passed; managing and distributing trusted public keys is up to the host.
 - **An app is known by its name.** Two apps with the same name share storage.

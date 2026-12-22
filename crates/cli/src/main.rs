@@ -13,7 +13,7 @@ use anyhow::{Context, anyhow};
 use clap::{Parser, Subcommand};
 use omnirt_bundle::{Bundle, PublicKey, SigningKey, parse_trusted_keys};
 use omnirt_host::{ExecutionContext, HostError, Storage};
-use omnirt_manifest::Capability;
+use omnirt_manifest::{Capability, Manifest};
 use omnirt_runtime::{App, LimitExceeded, RunError, RunOptions, Runtime};
 
 mod person;
@@ -47,12 +47,16 @@ enum Command {
         /// Where to write the bundle. Defaults to NAME-VERSION.omni in the app folder.
         #[arg(short, long)]
         output: Option<PathBuf>,
+        /// Skip the `[build]` command in app.toml and bundle existing files as-is.
+        #[arg(long)]
+        no_build: bool,
     },
     /// Generate an Ed25519 key pair for signing and verifying bundles.
     Keygen {
-        /// Where to write the private key. The public key is written alongside it with a
-        /// `.pub` suffix (for example, `omnirt.key` and `omnirt.key.pub`).
-        #[arg(short, long, value_name = "FILE", default_value = "omnirt.key")]
+        /// Where to write the private key (choose a path outside your app folder). The
+        /// public key is written alongside it with a `.pub` suffix (for example,
+        /// `release.key` and `release.key.pub`).
+        #[arg(short, long, value_name = "FILE")]
         output: PathBuf,
     },
     /// Sign a .omni bundle with an Ed25519 private key.
@@ -124,7 +128,11 @@ type Result<T> = std::result::Result<T, (Failure, anyhow::Error)>;
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::New { name } => new(&name),
-        Command::Build { app, output } => build(&app, output),
+        Command::Build {
+            app,
+            output,
+            no_build,
+        } => build(&app, output, no_build),
         Command::Keygen { output } => keygen(&output),
         Command::Sign {
             bundle,
@@ -157,7 +165,7 @@ fn new(name: &str) -> Result<()> {
     template::create(Path::new(name), name).map_err(|err| (Failure::Other, err))?;
     println!("Created {name}. Next:");
     println!("  cd {name}");
-    println!("  cargo build --target wasm32-unknown-unknown --release");
+    println!("  omnirt build");
     println!("  omnirt run");
     Ok(())
 }
@@ -180,12 +188,57 @@ fn open(path: &Path) -> Result<(Bundle, App)> {
     Ok((bundle, app))
 }
 
-fn build(dir: &Path, output: Option<PathBuf>) -> Result<()> {
+fn run_build_command(dir: &Path, command: &[String]) -> Result<()> {
+    let Some((program, args)) = command.split_first() else {
+        return Err((
+            Failure::InvalidApp,
+            anyhow!("app.toml: `build.command` must not be empty"),
+        ));
+    };
+    eprintln!("Running {}", command.join(" "));
+    let status = std::process::Command::new(program)
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .map_err(|err| {
+            let msg = match err.kind() {
+                std::io::ErrorKind::NotFound => anyhow!(
+                    "couldn't find `{program}` to run the build command: make sure it is installed and on your PATH, or skip it with --no-build"
+                ),
+                _ => anyhow!("couldn't start build command `{program}`: {err}"),
+            };
+            (Failure::Other, msg)
+        })?;
+    if !status.success() {
+        let msg = match status.code() {
+            Some(code) => anyhow!(
+                "build command `{}` failed with exit code {code}; fix the build error above or skip it with --no-build",
+                command.join(" ")
+            ),
+            None => anyhow!(
+                "build command `{}` was terminated by a signal",
+                command.join(" ")
+            ),
+        };
+        return Err((Failure::InvalidApp, msg));
+    }
+    Ok(())
+}
+
+fn build(dir: &Path, output: Option<PathBuf>, no_build: bool) -> Result<()> {
     if !dir.is_dir() {
         return Err((
             Failure::InvalidApp,
             anyhow!("{} is not an app folder", dir.display()),
         ));
+    }
+    if !no_build {
+        let manifest = Manifest::from_path(dir.join("app.toml"))
+            .with_context(|| format!("couldn't read the app in {}", dir.display()))
+            .map_err(|err| (Failure::InvalidApp, err))?;
+        if let Some(build_cfg) = &manifest.build {
+            run_build_command(dir, &build_cfg.command)?;
+        }
     }
     // Loading the app first means a bundle that can't run is never written.
     let (bundle, _) = open(dir)?;
