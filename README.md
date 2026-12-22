@@ -19,7 +19,46 @@ v0.1 proves the whole path works: write an app, describe it, bundle it, check it
 
 ## Try it
 
-You need Rust 1.97 or newer.
+Download the archive and its matching `.sha256` file from the [latest release](https://github.com/IMGIITRoorkee/mergefest-omniruntime/releases/latest). Each archive contains `omnirt` and a `hello-world.omni` bundle you can run without installing Rust.
+
+| Platform | Archive |
+| --- | --- |
+| Linux (x86-64) | `omnirt-linux-x86_64.tar.gz` |
+| macOS (Apple Silicon) | `omnirt-macos-aarch64.tar.gz` |
+| macOS (Intel) | `omnirt-macos-x86_64.tar.gz` |
+| Windows (x86-64) | `omnirt-windows-x86_64.tar.gz` |
+
+On Linux or macOS, open a terminal in the download directory. Substitute your archive name in the first line.
+
+```sh
+archive=omnirt-linux-x86_64.tar.gz
+if command -v sha256sum >/dev/null; then
+  sha256sum -c "$archive.sha256"
+else
+  shasum -a 256 -c "$archive.sha256"
+fi &&
+  tar -xzf "$archive" &&
+  ./omnirt run --quiet hello-world.omni
+```
+
+On Windows, open PowerShell in the download directory.
+
+```powershell
+$archive = 'omnirt-windows-x86_64.tar.gz'
+$expected = (Get-Content "$archive.sha256" -Raw).Split(' ')[0]
+if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
+tar -xzf $archive
+if ($LASTEXITCODE -ne 0) { throw 'Could not extract the archive' }
+.\omnirt.exe run --quiet hello-world.omni
+```
+
+Check that the checksum passes before extracting. The last command prints
+`Hello from OmniRuntime!`. To use `omnirt` from any folder, put the extracted
+executable in a directory on your `PATH`.
+
+### Build from source
+
+You need Rust 1.97 or newer to build OmniRuntime or develop Rust apps.
 
 ```sh
 git clone https://github.com/IMGIITRoorkee/mergefest-omniruntime.git
