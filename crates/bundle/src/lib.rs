@@ -20,7 +20,7 @@
 //!
 //! The full format is in `docs/application-format.md`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 use std::fmt;
 use std::fs;
 use std::io::{self, Read, Write};
@@ -101,24 +101,31 @@ pub struct Bundle {
 }
 
 impl Bundle {
-    /// Collects an app from its folder: `app.toml` and the entry it names. Nothing else
-    /// is packed, so source code and other build output stay out.
+    /// Collects the manifest, its entry module and any regular files under `assets/`.
     pub fn from_dir(dir: impl AsRef<Path>) -> Result<Self, BundleError> {
         let dir = dir.as_ref();
-        let read =
-            |path: PathBuf| fs::read(&path).map_err(|source| BundleError::Io { path, source });
-
-        let manifest_bytes = read(dir.join(MANIFEST_PATH))?;
+        let mut total = 0;
+        let path = dir.join(MANIFEST_PATH);
+        let size = fs::metadata(&path)
+            .map_err(|source| file_error(&path, source))?
+            .len();
+        let manifest_bytes = read_app_file(&path, size, &mut total)?;
         let manifest = Manifest::from_slice(&manifest_bytes)?;
-        if !dir.join(&manifest.entry).is_file() {
-            return Err(BundleError::NoEntry(manifest.entry));
-        }
-        let entry_bytes = read(dir.join(&manifest.entry))?;
+        check_path(&manifest.entry)?;
+        let mut files = BTreeMap::from([(MANIFEST_PATH.to_owned(), manifest_bytes)]);
 
-        Self::from_files(BTreeMap::from([
-            (MANIFEST_PATH.to_owned(), manifest_bytes),
-            (manifest.entry, entry_bytes),
-        ]))
+        collect_folder(dir, "assets", &mut files, &mut total)?;
+        if let Entry::Vacant(entry) = files.entry(manifest.entry) {
+            let path = dir.join(entry.key());
+            let size = fs::metadata(&path)
+                .ok()
+                .filter(fs::Metadata::is_file)
+                .ok_or_else(|| BundleError::NoEntry(entry.key().clone()))?
+                .len();
+            let bytes = read_app_file(&path, size, &mut total)?;
+            entry.insert(bytes);
+        }
+        Self::from_files(files)
     }
 
     /// Makes a bundle from files already in memory, keyed by their path in the bundle.
@@ -295,8 +302,101 @@ impl Bundle {
     }
 }
 
-/// Paths in a bundle must stay inside it: relative, `/` between folders, no empty, `.`
-/// or `..` parts, no `\` or `:`, and at most 255 bytes.
+fn file_error(path: &Path, source: io::Error) -> BundleError {
+    BundleError::Io {
+        path: path.to_path_buf(),
+        source,
+    }
+}
+
+fn read_app_file(path: &Path, size: u64, total: &mut u64) -> Result<Vec<u8>, BundleError> {
+    let remaining = MAX_BUNDLE_BYTES - *total;
+    let too_large = || {
+        invalid(format!(
+            "including {} exceeds the {MAX_BUNDLE_BYTES}-byte bundle limit",
+            path.display()
+        ))
+    };
+    if size > remaining {
+        return Err(too_large());
+    }
+    let file = fs::File::open(path).map_err(|source| file_error(path, source))?;
+    let mut bytes = Vec::new();
+    // A file can grow between checking its size and reading it.
+    file.take(remaining + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|source| file_error(path, source))?;
+    if bytes.len() as u64 > remaining {
+        return Err(too_large());
+    }
+    *total += bytes.len() as u64;
+    Ok(bytes)
+}
+
+fn folder_file_type(path: &Path, metadata: &fs::Metadata) -> Result<fs::FileType, BundleError> {
+    let kind = metadata.file_type();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+
+        // FILE_ATTRIBUTE_REPARSE_POINT covers junctions and other reparse points.
+        if metadata.file_attributes() & 0x400 != 0 {
+            return Err(invalid(format!(
+                "{} is a link or reparse point",
+                path.display()
+            )));
+        }
+    }
+    if !kind.is_file() && !kind.is_dir() {
+        return Err(invalid(format!(
+            "{} must be a regular file or directory without links",
+            path.display()
+        )));
+    }
+    Ok(kind)
+}
+
+fn collect_folder(
+    app: &Path,
+    folder: &str,
+    files: &mut BTreeMap<String, Vec<u8>>,
+    total: &mut u64,
+) -> Result<(), BundleError> {
+    let root = app.join(folder);
+    let metadata = match fs::symlink_metadata(&root) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(source) => return Err(file_error(&root, source)),
+    };
+    if !folder_file_type(&root, &metadata)?.is_dir() {
+        return Err(invalid(format!("{} must be a directory", root.display())));
+    }
+
+    let mut pending = vec![(root, folder.to_owned())];
+    while let Some((dir, prefix)) = pending.pop() {
+        let entries = fs::read_dir(&dir).map_err(|source| file_error(&dir, source))?;
+        for entry in entries {
+            let entry = entry.map_err(|source| file_error(&dir, source))?;
+            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_str().filter(|name| !name.contains(['\\', ':']));
+            let name = name.ok_or_else(|| invalid(format!("invalid bundle filename: {path:?}")))?;
+            let bundle_path = format!("{prefix}/{name}");
+            let metadata =
+                fs::symlink_metadata(&path).map_err(|source| file_error(&path, source))?;
+            if folder_file_type(&path, &metadata)?.is_dir() {
+                pending.push((path, bundle_path));
+            } else {
+                check_path(&bundle_path)?;
+                let bytes = read_app_file(&path, metadata.len(), total)?;
+                files.insert(bundle_path, bytes);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Paths must stay inside the bundle and fit the USTAR header used to write it.
 fn check_path(path: &str) -> Result<(), BundleError> {
     let bad = path.is_empty()
         || path.len() > 255
@@ -309,7 +409,11 @@ fn check_path(path: &str) -> Result<(), BundleError> {
     if bad {
         Err(invalid(format!("the path `{path}` is not allowed")))
     } else {
-        Ok(())
+        tar::Header::new_ustar().set_path(path).map_err(|error| {
+            invalid(format!(
+                "the path `{path}` cannot fit in a USTAR header: {error}"
+            ))
+        })
     }
 }
 
@@ -418,6 +522,134 @@ mod tests {
             let mut files = bundle().files().clone();
             files.insert(path.to_owned(), b"x".to_vec());
             assert!(Bundle::from_files(files).is_err(), "{path}");
+        }
+    }
+
+    #[test]
+    fn packs_nested_and_hidden_assets_in_path_order() {
+        let dir = tempfile::tempdir().unwrap();
+        bundle().extract_to(dir.path()).unwrap();
+        fs::create_dir_all(dir.path().join("assets/nested/deep")).unwrap();
+        fs::create_dir(dir.path().join("assets/empty")).unwrap();
+        fs::write(dir.path().join("assets/nested/deep/words.txt"), b"one two").unwrap();
+        fs::write(dir.path().join("assets/.hidden"), b"hidden").unwrap();
+
+        let packed = Bundle::from_dir(dir.path()).unwrap();
+        let paths: Vec<_> = packed.files().keys().map(String::as_str).collect();
+        assert_eq!(
+            paths,
+            [
+                "app.toml",
+                "assets/.hidden",
+                "assets/nested/deep/words.txt",
+                "hello.wasm"
+            ]
+        );
+        assert_eq!(packed.files()["assets/nested/deep/words.txt"], b"one two");
+        assert_eq!(packed.files()["assets/.hidden"], b"hidden");
+        let bytes = packed.to_bytes();
+        assert_eq!(Bundle::from_dir(dir.path()).unwrap().to_bytes(), bytes);
+        let unpacked = Bundle::read(bytes.as_slice()).unwrap();
+        assert_eq!(unpacked.files(), packed.files());
+        assert_eq!(unpacked.digest(), packed.digest());
+    }
+
+    #[test]
+    fn packs_an_entry_under_assets_once() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("assets")).unwrap();
+        fs::write(
+            dir.path().join(MANIFEST_PATH),
+            MANIFEST.replace("hello.wasm", "assets/hello.wasm"),
+        )
+        .unwrap();
+        fs::write(dir.path().join("assets/hello.wasm"), WASM).unwrap();
+
+        let packed = Bundle::from_dir(dir.path()).unwrap();
+        assert_eq!(packed.files().len(), 2);
+        assert_eq!(packed.wasm(), WASM);
+    }
+
+    #[test]
+    fn refuses_assets_when_it_is_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        bundle().extract_to(dir.path()).unwrap();
+        fs::write(dir.path().join("assets"), b"file").unwrap();
+        let error = Bundle::from_dir(dir.path()).unwrap_err().to_string();
+        assert!(error.contains("assets must be a directory"), "{error}");
+    }
+
+    #[test]
+    fn refuses_paths_that_do_not_fit_ustar() {
+        let mut files = bundle().files().clone();
+        let path = format!("assets/{}", "a".repeat(101));
+        files.insert(path.clone(), vec![]);
+        let error = Bundle::from_files(files).unwrap_err().to_string();
+        assert!(error.contains(&path) && error.contains("USTAR"), "{error}");
+    }
+
+    #[test]
+    fn refuses_a_file_that_would_exceed_the_total_size_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        bundle().extract_to(dir.path()).unwrap();
+        fs::create_dir(dir.path().join("assets")).unwrap();
+        let path = dir.path().join("assets/large.bin");
+        fs::File::create(&path)
+            .unwrap()
+            .set_len(MAX_BUNDLE_BYTES)
+            .unwrap();
+
+        // The asset fits by itself, but not alongside the manifest and entry.
+        let error = Bundle::from_dir(dir.path()).unwrap_err().to_string();
+        assert!(
+            error.contains("large.bin") && error.contains("bundle limit"),
+            "{error}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_links_at_the_assets_root_and_in_nested_folders() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let target = tempfile::tempdir().unwrap();
+        bundle().extract_to(dir.path()).unwrap();
+        fs::write(target.path().join("words.txt"), b"outside").unwrap();
+        let assets = dir.path().join("assets");
+        symlink(target.path(), &assets).unwrap();
+        let error = Bundle::from_dir(dir.path()).unwrap_err().to_string();
+        assert!(
+            error.contains("assets") && error.contains("links"),
+            "{error}"
+        );
+
+        fs::remove_file(&assets).unwrap();
+        fs::create_dir_all(assets.join("nested")).unwrap();
+        symlink(target.path().join("words.txt"), assets.join("nested/link")).unwrap();
+        let error = Bundle::from_dir(dir.path()).unwrap_err().to_string();
+        assert!(
+            error.contains("nested/link") && error.contains("links"),
+            "{error}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_invalid_asset_names() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        bundle().extract_to(dir.path()).unwrap();
+        let assets = dir.path().join("assets");
+        fs::create_dir(&assets).unwrap();
+        for name in [b"bad:name".as_slice(), b"bad\\name", b"bad\xffname"] {
+            let file = assets.join(OsStr::from_bytes(name));
+            fs::write(&file, b"words").unwrap();
+            let error = Bundle::from_dir(dir.path()).unwrap_err().to_string();
+            assert!(error.contains(&format!("{file:?}")), "{error}");
+            fs::remove_file(file).unwrap();
         }
     }
 }
