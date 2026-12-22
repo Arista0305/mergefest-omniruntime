@@ -11,12 +11,12 @@ Compute, use memory up to its limit, and call `log`, `storage_get`, `storage_set
 | Threat | Protection | Where |
 | --- | --- | --- |
 | Reading or writing the host's memory | WebAssembly's memory safety, enforced by Wasmtime | Wasmtime |
-| Calling host code it wasn't given | Only `omnirt` functions exist, and imports are checked at load | `runtime` |
+| Calling host code it wasn't given | Core imports and versioned WIT interfaces are checked at load. Both paths exclude WASI | `runtime` |
 | Using storage without permission | `Grants::require` first in every storage function | `host` |
 | Reading information about the person without permission | `data_point_get` checks the data point was granted before it looks at the person, and only ever returns that one value | `host` |
-| Passing bad pointers to the host | Every pointer and length is checked against the app's memory | `host` |
-| Using all the memory | Growing past `memory_mb` stops the app, and a module may have only one memory | `runtime` |
-| Endless loops | Fuel, and a time limit | `runtime` |
+| Passing bad pointers to the host | Core calls check pointer ranges. Wasmtime lifts component values through the canonical ABI | `host` |
+| Using all the memory | One memory per module. All modules in a component share one `memory_mb` budget | `runtime` |
+| Endless loops | One fuel budget and epoch deadline per store, including component instantiation | `runtime` |
 | Flooding the log | 1 MiB of log output per run | `host` |
 | Filling the host's memory with storage | 1 MiB of storage per app | `host` |
 | Reading another app's storage | An app's storage handle can't name another app | `host` |

@@ -5,6 +5,7 @@
 
 mod support;
 
+mod components;
 mod context;
 mod isolation;
 mod lifecycle;

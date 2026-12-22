@@ -34,6 +34,7 @@ wasmtime = { version = "51", default-features = false, features = [
     "addr2line",
     "anyhow",
     "cranelift",
+    "component-model",
     "demangle",
     "parallel-compilation",
     "runtime",
