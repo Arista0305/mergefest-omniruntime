@@ -43,8 +43,12 @@ jobs:
           cargo build --release -p omnirt-cli
           mkdir -p preview/try
           cp target/release/omnirt preview/try/
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+          for manifest in examples/*/Cargo.toml; do
+            cargo build --manifest-path "$manifest" --target wasm32-unknown-unknown --release
+          done
           for app in examples/*/; do
-            (cd "$app" && cargo build --target wasm32-unknown-unknown --release)
             ./target/release/omnirt build "$app"
             mv "$app"*.omni preview/try/
           done
