@@ -31,7 +31,7 @@ use wasmtime::{Engine, ExternType, InstancePre, Linker, Module, Store, Trap};
 mod sandbox;
 
 use sandbox::{EpochTicker, MemoryLimiter};
-pub use sandbox::{LimitExceeded, Limits};
+pub use sandbox::{LimitExceeded, Limits, mib};
 
 /// The function every app exports. omnirt calls it once per run.
 pub const ENTRY_EXPORT: &str = "run";
@@ -140,6 +140,8 @@ pub struct RunReport {
     pub fuel_used: u64,
     /// How long the run took.
     pub elapsed: Duration,
+    /// The most memory the app had at once, in bytes.
+    pub peak_memory_bytes: usize,
 }
 
 /// What each run's store holds.
@@ -266,9 +268,7 @@ impl App {
         let limits = self.limits();
         let data = RunData {
             host: HostState::new(granted.clone(), storage, options.context, options.log),
-            limiter: MemoryLimiter {
-                limit: limits.memory_bytes,
-            },
+            limiter: MemoryLimiter::new(limits.memory_bytes),
         };
 
         let started = Instant::now();
@@ -294,6 +294,7 @@ impl App {
             granted,
             fuel_used: limits.fuel - store.get_fuel().unwrap_or(0),
             elapsed: started.elapsed(),
+            peak_memory_bytes: store.data().limiter.peak,
         })
     }
 }

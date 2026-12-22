@@ -308,10 +308,31 @@ fn sign(bundle_path: &Path, key_path: &Path, output: Option<PathBuf>) -> Result<
         .map_err(|err| (Failure::Usage, err))?;
     let signed = bundle.sign(&key);
     let dest = output.as_deref().unwrap_or(bundle_path);
-    signed
-        .write_to_path(dest)
-        .with_context(|| format!("couldn't write signed bundle to {}", dest.display()))
-        .map_err(|err| (Failure::Other, err))?;
+    if output.is_none() {
+        let parent = match dest.parent() {
+            Some(p) if !p.as_os_str().is_empty() => p,
+            _ => Path::new("."),
+        };
+        let mut tmp = tempfile::NamedTempFile::new_in(parent)
+            .with_context(|| format!("couldn't create temporary file in {}", parent.display()))
+            .map_err(|err| (Failure::Other, err))?;
+        std::io::Write::write_all(&mut tmp, &signed.to_bytes())
+            .with_context(|| format!("couldn't write signed bundle to {}", dest.display()))
+            .map_err(|err| (Failure::Other, err))?;
+        tmp.as_file()
+            .sync_all()
+            .with_context(|| format!("couldn't flush signed bundle to {}", dest.display()))
+            .map_err(|err| (Failure::Other, err))?;
+        tmp.persist(dest)
+            .map_err(|err| err.error)
+            .with_context(|| format!("couldn't replace {}", dest.display()))
+            .map_err(|err| (Failure::Other, err))?;
+    } else {
+        signed
+            .write_to_path(dest)
+            .with_context(|| format!("couldn't write signed bundle to {}", dest.display()))
+            .map_err(|err| (Failure::Other, err))?;
+    }
     println!("Signed {}", dest.display());
     println!("Digest {}", signed.digest());
     println!("Signed by {}", key.public_key());
@@ -394,6 +415,8 @@ fn run(
 
     let mut fuel = 0;
     let mut elapsed = Duration::ZERO;
+    // Unlike fuel and time, memory is not added up over runs: each run starts fresh.
+    let mut peak_memory = 0;
     let mut granted = None;
     for _ in 0..repeat {
         let options = RunOptions {
@@ -405,6 +428,7 @@ fn run(
         let report = app.run(options).map_err(|err| run_failure(err, &app))?;
         fuel += report.fuel_used;
         elapsed += report.elapsed;
+        peak_memory = peak_memory.max(report.peak_memory_bytes);
         granted = Some(report.granted);
     }
 
@@ -415,11 +439,15 @@ fn run(
             .as_ref()
             .map(|p| format!(" Ran as {} (test person).", p.full_name))
             .unwrap_or_default();
+        let mib = omnirt_runtime::mib;
+        let memory_limit = app.limits().memory_bytes;
         eprintln!(
-            "\n{} {} finished in {} ms, using {fuel} fuel. Granted: {granted}.{person}",
+            "\n{} {} finished in {} ms, using {fuel} fuel and peak memory {:.1} of {:.0} MiB. Granted: {granted}.{person}",
             manifest.name,
             manifest.version,
             elapsed.as_millis(),
+            mib(peak_memory),
+            mib(memory_limit),
         );
     }
     Ok(())

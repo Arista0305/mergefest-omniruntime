@@ -33,11 +33,12 @@ Wasmtime being correct. A bug in Wasmtime can break everything above, so keep it
 
 - **`omnirt build` runs the `[build]` command from `app.toml` on your machine.** Only run `omnirt build` on app folders you trust, or pass `--no-build` to skip it. `omnirt run` and `omnirt verify` never execute this command.
 - **omnirt doesn't know who anyone is.** The person in a run is whatever the host says. `omnirt run --person` and `--as` are for testing, and anyone can write any name in a person file. Checking identity is Omniport's job.
-- **Bundle signing is opt-in by default.** `omnirt run` accepts unsigned bundles unless `--trusted-key` is passed; managing and distributing trusted public keys is up to the host.
+- **Signatures are only required when `--trusted-key` is given.** `omnirt run` accepts unsigned bundles unless `--trusted-key` is passed; managing and distributing trusted public keys is up to the host.
 - **An app is known by its name.** Two apps with the same name share storage.
 - **Storage is in memory only.** It's gone when `omnirt` exits.
 - **Fuel doesn't count time inside host functions.** The time limit still applies.
 - **The time limit is checked every 10 ms**, so a run may go slightly over.
+- **Only successful runs report memory use.** The summary's peak memory is the memory the app reserved (the size of its memory), not what it touched. A run that stops for a memory limit says how much the app asked for; one that stops for fuel, time or a crash says nothing about memory.
 - **Limits are per run.** Nothing limits how many runs a host starts at once.
 
 If you find a way around something in the table, please report it as described in [SECURITY.md](../SECURITY.md).

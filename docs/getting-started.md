@@ -20,7 +20,7 @@ omnirt build
 omnirt run
 ```
 
-It prints `Hello from greeter!`, then a summary of the run: how long it took, how much fuel it used, and what it was allowed to do. `--quiet` leaves the summary out.
+It prints `Hello from greeter!`, then a summary of the run: how long it took, how much fuel it used, its peak memory against `memory_mb`, and what it was allowed to do. `--quiet` leaves the summary out.
 
 The app is `src/lib.rs`, and `app.toml` describes it.
 

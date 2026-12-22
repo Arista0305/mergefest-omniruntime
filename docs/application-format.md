@@ -1,6 +1,19 @@
 # Application format
 
-An app is an `app.toml` and a WebAssembly module. `omnirt build` packs them into a `.omni` bundle.
+An app contains an `app.toml`, a WebAssembly module and optionally an `assets/` directory.
+`omnirt build` packs them into a `.omni` bundle.
+
+## Assets
+
+Put templates, word lists and other files to include under `assets/`. The build packs
+regular files at every depth, including hidden files. Missing `assets/` and empty
+directories add no entries. The path `assets` must be a directory if present.
+
+The build rejects symbolic links, Windows junctions and other special files at
+`assets/` or anywhere inside it. Names must be UTF-8 and cannot contain `\` or
+`:`. Entries keep their `assets/` prefix and use `/` between folders on every
+platform. Each path must fit a USTAR header. Asset files count toward the 64 MiB
+total for all files in the bundle.
 
 ## `app.toml`
 
@@ -76,6 +89,7 @@ A `.omni` file is a tar archive. You can list one with `tar tvf app.omni`.
 ```text
 simple_counter-0.1.0.omni
 ├── omnirt-bundle.json
+├── omnirt-signature.json   (optional)
 ├── app.toml
 └── target/wasm32-unknown-unknown/release/simple_counter.wasm
 ```
@@ -90,19 +104,11 @@ It lists every other file, in order, with its size and the BLAKE3 hash of its co
 
 The bundle's **digest** is the BLAKE3 hash of the index. Because the index holds every file's hash, changing any byte of any file changes the digest.
 
-A bundle is refused, before anything in it is used, if the index isn't first or can't be read, a file isn't in the index or is missing from the bundle, a hash doesn't match, a path leaves the bundle (`..`, `/` at the start, `\`), an entry isn't a regular file, the files add up to more than 64 MiB, or `app.toml` is invalid. Unpacking never overwrites existing files.
+A bundle is refused, before anything in it is used, if the index isn't first or can't be read, a file isn't in the index or is missing from the bundle, a hash doesn't match, the signature is invalid, a path leaves the bundle (`..`, `/` at the start, `\`), an entry isn't a regular file, the files add up to more than 64 MiB, or `app.toml` is invalid. Unpacking never overwrites existing files.
 
 ## Signing bundles
 
 A bundle may carry an Ed25519 signature in `omnirt-signature.json`, placed right after `omnirt-bundle.json`:
-
-```text
-simple_counter-0.1.0.omni
-??? omnirt-bundle.json
-??? omnirt-signature.json   (optional)
-??? app.toml
-??? target/wasm32-unknown-unknown/release/simple_counter.wasm
-```
 
 ```json
 {"algorithm":"ed25519","public_key":"<64 lowercase hex chars>","signature":"<128 lowercase hex chars>"}
