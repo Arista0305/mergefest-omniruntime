@@ -149,7 +149,11 @@ fn parse_error(err: clap::Error) -> ExitCode {
         println!("{}", json!({"ok": true, "help": err.to_string()}));
         return ExitCode::SUCCESS;
     }
-    failure(Failure::Usage, err.into(), true)
+    // Clap's first line already includes the cause. Keep the help text for the terminal.
+    let rendered = err.to_string();
+    let first = rendered.lines().next().unwrap_or_default();
+    let message = first.strip_prefix("error: ").unwrap_or(first);
+    failure(Failure::Usage, anyhow!("{message}"), true)
 }
 
 fn main() -> ExitCode {
@@ -331,6 +335,7 @@ fn run(
     }
 
     let manifest = app.manifest();
+    let memory_limit = app.limits().memory_bytes;
     if json {
         let granted = granted.unwrap_or_default();
         let capabilities: Vec<_> = manifest
@@ -346,6 +351,8 @@ fn run(
             "runs": repeat,
             "fuel_used": fuel,
             "elapsed_ms": elapsed.as_millis(),
+            "peak_memory_bytes": peak_memory,
+            "memory_limit_bytes": memory_limit,
             "granted": capabilities,
         });
         println!("{result}");
@@ -356,7 +363,6 @@ fn run(
             .map(|p| format!(" Ran as {} (test person).", p.full_name))
             .unwrap_or_default();
         let mib = omnirt_runtime::mib;
-        let memory_limit = app.limits().memory_bytes;
         eprintln!(
             "\n{} {} finished in {} ms, using {fuel} fuel and peak memory {:.1} of {:.0} MiB. Granted: {granted}.{person}",
             manifest.name,

@@ -107,7 +107,9 @@ omnirt run --json --grant storage --repeat 3 >result.json 2>app.log
 
 A successful verification gives the app name, version and bundle digest.
 A successful run reports the number of runs, total fuel and elapsed milliseconds,
-and the capabilities actually granted. Even with `--quiet`, the JSON result is
+and the capabilities actually granted. `peak_memory_bytes` is the largest peak
+across all runs (zero for `--repeat 0`). `memory_limit_bytes` is the configured
+per-run memory limit in bytes. Even with `--quiet`, the JSON result is
 printed. If a run fails, the command stops and prints only the failure object
 on stdout.
 
@@ -115,7 +117,7 @@ These examples show a successful run, an exhausted fuel budget, a crash and a
 refused storage request, each from a separate invocation.
 
 ```jsonl
-{"elapsed_ms":0,"fuel_used":4,"granted":[],"name":"hello","ok":true,"runs":1,"version":"0.1.0"}
+{"elapsed_ms":0,"fuel_used":4,"granted":[],"memory_limit_bytes":67108864,"name":"hello","ok":true,"peak_memory_bytes":65536,"runs":1,"version":"0.1.0"}
 {"error":"fuel_limit","exit_code":6,"message":"fuel limit exceeded: the app used all 1000 units of fuel","ok":false}
 {"error":"crash","exit_code":8,"message":"the app crashed: wasm trap: wasm `unreachable` instruction executed","ok":false}
 {"error":"capability_denied","exit_code":4,"message":"the app called `omnirt.storage_get`, which needs the `storage` capability, but it was not granted\nIf you trust this app, allow it with --grant storage","ok":false}
