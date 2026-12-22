@@ -57,7 +57,7 @@ jobs:
         if: matrix.toolchain == 'stable'
         run: |
           cargo fmt --all --check
-          for app in examples/*/; do cargo fmt --check --manifest-path "$app/Cargo.toml"; done
+          for manifest in examples/*/Cargo.toml; do cargo fmt --check --manifest-path "$manifest"; done
 
       - name: Lint with Clippy
         if: matrix.toolchain == 'stable'
@@ -85,9 +85,11 @@ jobs:
           cargo build -p omnirt-cli
           omnirt="$PWD/target/debug/omnirt"
 
-          for app in examples/*/; do
-            [ "$app" = examples/hello-component/ ] && continue
-            (cd "$app" && cargo build --target wasm32-unknown-unknown --release)
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+          for manifest in examples/*/Cargo.toml; do
+            [ "$manifest" = examples/hello-component/Cargo.toml ] && continue
+            cargo build --manifest-path "$manifest" --target wasm32-unknown-unknown --release
           done
 
           "$omnirt" build examples/hello-component
@@ -95,7 +97,14 @@ jobs:
           "$omnirt" verify "$component"
           test "$("$omnirt" run --quiet "$component")" = "Hello from a component!"
 
-          cd examples/hello-world
+          cd examples/hello-c
+          "$omnirt" build
+          "$omnirt" verify hello_c-0.1.0.omni
+          output="$("$omnirt" run --quiet hello_c-0.1.0.omni)"
+          echo "$output"
+          test "$output" = "Hello from C!"
+
+          cd ../hello-world
           "$omnirt" build
           "$omnirt" verify hello_world-0.1.0.omni
           output="$("$omnirt" run --quiet hello_world-0.1.0.omni)"
