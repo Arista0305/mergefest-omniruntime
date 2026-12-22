@@ -22,7 +22,7 @@ If you trust this app, allow it with --grant storage
 
 | Capability | Ask in `app.toml` | Grant with | Lets the app |
 | --- | --- | --- | --- |
-| `storage` | `storage = true` | `--grant storage` | read and write its own key-value storage |
+| `storage` | `storage = true` | `--grant storage` | read, set and delete keys in its own storage |
 | `person.full_name` | `data_points = ["person.full_name"]` | `--grant person.full_name` | read the full name of the person using it |
 
 ## Data points

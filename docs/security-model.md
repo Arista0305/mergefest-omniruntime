@@ -4,7 +4,7 @@ OmniRuntime is meant to run apps you don't fully trust. This page says what Omni
 
 ## What an app can do
 
-Compute, use memory up to its limit, and call `log`, `storage_get`, `storage_set` and `data_point_get`. Nothing else: there is no WASI, so no files, network, clock, randomness, environment or processes. A module that imports anything else isn't loaded.
+Compute, use memory up to its limit, and call `log`, `storage_get`, `storage_set`, `storage_delete` and `data_point_get`. Nothing else: there is no WASI, so no files, network, clock, randomness, environment or processes. A module that imports anything else isn't loaded.
 
 ## What protects what
 
@@ -12,7 +12,7 @@ Compute, use memory up to its limit, and call `log`, `storage_get`, `storage_set
 | --- | --- | --- |
 | Reading or writing the host's memory | WebAssembly's memory safety, enforced by Wasmtime | Wasmtime |
 | Calling host code it wasn't given | Only `omnirt` functions exist, and imports are checked at load | `runtime` |
-| Using storage without permission | `Grants::require` first in every storage function | `host` |
+| Using storage without permission | Every storage function, including `storage_delete`, checks the grant before reading guest memory or changing data | `host` |
 | Reading information about the person without permission | `data_point_get` checks the data point was granted before it looks at the person, and only ever returns that one value | `host` |
 | Passing bad pointers to the host | Every pointer and length is checked against the app's memory | `host` |
 | Using all the memory | Growing past `memory_mb` stops the app, and a module may have only one memory | `runtime` |

@@ -104,6 +104,12 @@ pub const FUNCTIONS: &[HostFunction] = &[
         capability: Some(Capability::Storage),
     },
     HostFunction {
+        name: "storage_delete",
+        params: 2,
+        results: 1,
+        capability: Some(Capability::Storage),
+    },
+    HostFunction {
         name: "data_point_get",
         params: 4,
         results: 1,
@@ -240,11 +246,20 @@ pub fn add_to_linker<T: 'static>(
             let storage = storage(get(caller.data_mut()), NAME)?;
             let key = read(&mut caller, NAME, key_ptr, key_len)?;
             let value = read(&mut caller, NAME, value_ptr, value_len)?;
-            Ok(match storage.set(&key, &value) {
-                Ok(()) => status::OK,
-                Err(StorageError::InvalidKey) => status::INVALID_KEY,
-                Err(StorageError::QuotaExceeded) => status::QUOTA_EXCEEDED,
-            })
+            Ok(storage
+                .set(&key, &value)
+                .map_or_else(storage_error, |()| status::OK))
+        },
+    )?;
+
+    linker.func_wrap(
+        MODULE,
+        "storage_delete",
+        move |mut caller: Caller<'_, T>, key_ptr: i32, key_len: i32| -> wasmtime::Result<i32> {
+            const NAME: &str = "omnirt.storage_delete";
+            let storage = storage(get(caller.data_mut()), NAME)?;
+            let key = read(&mut caller, NAME, key_ptr, key_len)?;
+            Ok(storage.delete(&key).map_or_else(storage_error, i32::from))
         },
     )?;
 
@@ -280,6 +295,13 @@ pub fn add_to_linker<T: 'static>(
     )?;
 
     Ok(())
+}
+
+fn storage_error(error: StorageError) -> i32 {
+    match error {
+        StorageError::InvalidKey => status::INVALID_KEY,
+        StorageError::QuotaExceeded => status::QUOTA_EXCEEDED,
+    }
 }
 
 /// The capability check for storage functions.
