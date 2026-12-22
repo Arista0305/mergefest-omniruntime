@@ -78,7 +78,6 @@ jobs:
 
           sudo apt-get update
           sudo apt-get install -y clang lld
-          (cd examples/hello-c && sh build.sh)
           for manifest in examples/*/Cargo.toml; do
             cargo build --manifest-path "$manifest" --target wasm32-unknown-unknown --release
           done

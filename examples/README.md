@@ -49,12 +49,12 @@ Install Clang and LLD (`sudo apt install clang lld` on Ubuntu). Check that
 
 ```sh
 cd examples/hello-c
-sh build.sh
-omnirt run --quiet
+omnirt build
+omnirt run
 # Hello from C!
 ```
 
-[build.sh](hello-c/build.sh) runs this command after creating `target/`.
+`omnirt build` invokes [build.sh](hello-c/build.sh), which runs this command after creating `target/`.
 
 ```sh
 clang --target=wasm32 -nostdlib -Wl,--no-entry -Wl,--export=run -Wl,--export-memory \
