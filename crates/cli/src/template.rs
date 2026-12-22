@@ -42,6 +42,7 @@ data_points = []
 name = "{name}"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.97"
 publish = false
 
 [lib]
@@ -57,6 +58,13 @@ strip = true
 
 # Keeps this app out of any Cargo workspace it is created inside.
 [workspace]
+"#,
+    ),
+    (
+        "rust-toolchain.toml",
+        r#"[toolchain]
+channel = "1.97"
+targets = ["wasm32-unknown-unknown"]
 "#,
     ),
     (

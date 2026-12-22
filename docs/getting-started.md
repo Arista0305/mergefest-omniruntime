@@ -2,7 +2,7 @@
 
 ## 1. Install
 
-You need Rust 1.97 or newer from [rustup](https://rustup.rs), and about 2 GB of free disk for the first build.
+You need Rust 1.97 or newer from [rustup](https://rustup.rs), and about 2 GB of free disk for the first build. The repository includes a `rust-toolchain.toml` pinning `1.97` (and `omnirt new` adds one to new apps); if your toolchain is older or `cargo` reports that Rust 1.97 is required, run `rustup update` (or `rustup toolchain install 1.97`).
 
 ```sh
 git clone https://github.com/IMGIITRoorkee/mergefest-omniruntime.git
