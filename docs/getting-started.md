@@ -16,7 +16,7 @@ cargo install --path crates/cli
 ```sh
 omnirt new greeter
 cd greeter
-cargo build --target wasm32-unknown-unknown --release
+omnirt build
 omnirt run
 ```
 
@@ -32,7 +32,7 @@ omnirt verify greeter-0.1.0.omni
 omnirt run greeter-0.1.0.omni
 ```
 
-`build` prints the bundle's digest. Change one byte of the `.omni` file and `verify` refuses it.
+`build` runs the `[build]` command in `app.toml` first (pass `--no-build` to skip it), then packs the app and prints the bundle's digest. Change one byte of the `.omni` file and `verify` refuses it.
 
 ## 4. Use storage
 
@@ -53,7 +53,10 @@ pub extern "C" fn run() {
 }
 ```
 
-Rebuild and run it. The app is stopped as soon as it touches storage, and omnirt tells you why: `app.toml` doesn't ask for storage. Set `storage = true` under `[capabilities]` and try again. It's still stopped, because asking isn't enough. Whoever runs the app decides:
+Rebuild the Wasm module and run `omnirt verify`. The app is refused during loading
+because `app.toml` doesn't ask for storage. Set `storage = true` under `[capabilities]`,
+then run `omnirt verify` again. The app now loads. To let it use storage while it runs,
+grant the capability on the command line:
 
 ```sh
 omnirt run --grant storage --repeat 3
@@ -131,9 +134,9 @@ use `echo $?` immediately after the command.
 | Code | Meaning |
 | --- | --- |
 | 0 | Success, including help and version |
-| 1 | Other failure, such as writing the output file or starting the runtime |
+| 1 | Other failure, such as writing the output file, starting the runtime, or starting a `[build]` command |
 | 2 | Invalid usage, including an invalid app name for `new` or an unreadable or malformed `--person` file |
-| 3 | App or bundle could not be read, validated or loaded |
+| 3 | App or bundle could not be read, validated, built or loaded |
 | 4 | Capability denied |
 | 5 | Memory limit exceeded |
 | 6 | Fuel exhausted |

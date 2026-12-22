@@ -5,8 +5,11 @@ name = "mess_menu"
 version = "0.1.0"
 description = "Greets the person using it by name and shows today's mess menu."
 
+[build]
+command = ["cargo", "build", "--target", "wasm32-unknown-unknown", "--release"]
+
 [execution]
-# Built by `cargo build --target wasm32-unknown-unknown --release` in this folder.
+# Built by `omnirt build` (using `build.command` above) in this folder.
 entry = "target/wasm32-unknown-unknown/release/mess_menu.wasm"
 
 [limits]

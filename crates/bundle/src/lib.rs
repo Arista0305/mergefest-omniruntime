@@ -56,7 +56,7 @@ pub enum BundleError {
     #[error("`{0}` doesn't match its hash in the index: the bundle is corrupted or was changed")]
     HashMismatch(String),
     /// `app.toml` is invalid.
-    #[error("{0}")]
+    #[error(transparent)]
     Manifest(#[from] ManifestError),
     /// The entry named in `app.toml` is missing.
     #[error("app.toml names `{0}` as the entry, but it's not in the app")]
