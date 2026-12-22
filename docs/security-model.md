@@ -30,6 +30,7 @@ Wasmtime being correct. A bug in Wasmtime can break everything above, so keep it
 
 ## Known limits
 
+- **`omnirt build` runs the `[build]` command from `app.toml` on your machine.** Only run `omnirt build` on app folders you trust, or pass `--no-build` to skip it. `omnirt run` and `omnirt verify` never execute this command.
 - **omnirt doesn't know who anyone is.** The person in a run is whatever the host says. `omnirt run --person` and `--as` are for testing, and anyone can write any name in a person file. Checking identity is Omniport's job.
 - **Bundles aren't signed.** The digest shows a bundle hasn't changed since it was built, not who built it.
 - **An app is known by its name.** Two apps with the same name share storage.

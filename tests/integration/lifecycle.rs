@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use omnirt_bundle::{Bundle, BundleError};
 use omnirt_host::Storage;
 use omnirt_manifest::Capability;
-use omnirt_runtime::RunError;
+use omnirt_runtime::{LoadError, RunError};
 
 use crate::support::{Logs, bundle, load, storage};
 
@@ -46,20 +46,26 @@ fn storage_works_when_asked_for_and_granted() {
 
 #[test]
 fn storage_needs_both_the_manifest_and_the_host_to_allow_it() {
-    let asks = load(&bundle("counter", "[capabilities]\nstorage = true\n")).unwrap();
-    let does_not_ask = load(&bundle("counter", "")).unwrap();
-    let logs = Logs::default();
-
-    // The app asks, but the host doesn't allow it; then the host allows it, but the app
-    // never asked. Either way the call is refused before it does anything.
-    for (app, allowed) in [(&asks, BTreeSet::new()), (&does_not_ask, storage())] {
-        match app.run(logs.options(allowed, &Storage::new())) {
-            Err(RunError::CapabilityDenied(denied)) => {
-                assert_eq!(denied.capability, Capability::Storage);
+    let err = load(&bundle("counter", "")).err().unwrap();
+    assert!(
+        matches!(
+            err,
+            LoadError::MissingCapability {
+                capability: Capability::Storage,
+                ..
             }
-            other => panic!("expected the storage call to be refused, got {other:?}"),
-        }
-    }
+        ),
+        "{err}"
+    );
+
+    let asks = load(&bundle("counter", "[capabilities]\nstorage = true\n")).unwrap();
+    let (logs, data) = (Logs::default(), Storage::new());
+
+    let err = asks.run(logs.options(BTreeSet::new(), &data)).unwrap_err();
+    assert!(
+        matches!(&err, RunError::CapabilityDenied(d) if d.capability == Capability::Storage),
+        "{err:?}"
+    );
     assert!(logs.lines().is_empty());
 }
 
