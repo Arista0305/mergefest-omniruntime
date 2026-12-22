@@ -9,12 +9,12 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, anyhow};
 use clap::{Parser, Subcommand};
 use omnirt_bundle::Bundle;
-use omnirt_host::{ExecutionContext, Storage};
-use omnirt_manifest::Capability;
-use omnirt_runtime::{App, RunError, RunOptions, Runtime};
+use omnirt_host::{ExecutionContext, HostError, Storage};
+use omnirt_manifest::{Capability, Manifest};
+use omnirt_runtime::{App, LimitExceeded, RunError, RunOptions, Runtime};
 
 mod person;
 mod template;
@@ -47,6 +47,9 @@ enum Command {
         /// Where to write the bundle. Defaults to NAME-VERSION.omni in the app folder.
         #[arg(short, long)]
         output: Option<PathBuf>,
+        /// Skip the `[build]` command in app.toml and bundle existing files as-is.
+        #[arg(long)]
+        no_build: bool,
     },
     /// Run an app from a .omni bundle or an app folder.
     Run {
@@ -79,10 +82,30 @@ enum Command {
     },
 }
 
+// Keep these in sync with docs/getting-started.md. Clap also uses 2 for usage errors.
+enum Failure {
+    Other = 1,
+    Usage = 2,
+    InvalidApp = 3,
+    Denied = 4,
+    Memory = 5,
+    Fuel = 6,
+    Timeout = 7,
+    Crash = 8,
+    LogLimit = 9,
+    Host = 10,
+}
+
+type Result<T> = std::result::Result<T, (Failure, anyhow::Error)>;
+
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::New { name } => new(&name),
-        Command::Build { app, output } => build(&app, output),
+        Command::Build {
+            app,
+            output,
+            no_build,
+        } => build(&app, output, no_build),
         Command::Run {
             app,
             grants,
@@ -96,19 +119,19 @@ fn main() -> ExitCode {
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
-        Err(err) => {
+        Err((kind, err)) => {
             eprintln!("error: {err:#}");
-            ExitCode::FAILURE
+            ExitCode::from(kind as u8)
         }
     }
 }
 
 fn new(name: &str) -> Result<()> {
-    omnirt_manifest::check_name(name).map_err(anyhow::Error::msg)?;
-    template::create(Path::new(name), name)?;
+    omnirt_manifest::check_name(name).map_err(|msg| (Failure::Usage, anyhow::Error::msg(msg)))?;
+    template::create(Path::new(name), name).map_err(|err| (Failure::Other, err))?;
     println!("Created {name}. Next:");
     println!("  cd {name}");
-    println!("  cargo build --target wasm32-unknown-unknown --release");
+    println!("  omnirt build");
     println!("  omnirt run");
     Ok(())
 }
@@ -118,24 +141,77 @@ fn new(name: &str) -> Result<()> {
 fn open(path: &Path) -> Result<(Bundle, App)> {
     let bundle = if path.is_dir() {
         Bundle::from_dir(path)
-            .with_context(|| format!("couldn't read the app in {}", path.display()))?
+            .with_context(|| format!("couldn't read the app in {}", path.display()))
     } else {
-        Bundle::read_path(path).with_context(|| format!("couldn't read {}", path.display()))?
-    };
-    let app = Runtime::new()?
+        Bundle::read_path(path).with_context(|| format!("couldn't read {}", path.display()))
+    }
+    .map_err(|err| (Failure::InvalidApp, err))?;
+    let app = Runtime::new()
+        .map_err(|err| (Failure::Other, err.into()))?
         .load(&bundle)
-        .context("the app can't be loaded")?;
+        .context("the app can't be loaded")
+        .map_err(|err| (Failure::InvalidApp, err))?;
     Ok((bundle, app))
 }
 
-fn build(dir: &Path, output: Option<PathBuf>) -> Result<()> {
+fn run_build_command(dir: &Path, command: &[String]) -> Result<()> {
+    let Some((program, args)) = command.split_first() else {
+        return Err((
+            Failure::InvalidApp,
+            anyhow!("app.toml: `build.command` must not be empty"),
+        ));
+    };
+    eprintln!("Running {}", command.join(" "));
+    let status = std::process::Command::new(program)
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .map_err(|err| {
+            let msg = match err.kind() {
+                std::io::ErrorKind::NotFound => anyhow!(
+                    "couldn't find `{program}` to run the build command: make sure it is installed and on your PATH, or skip it with --no-build"
+                ),
+                _ => anyhow!("couldn't start build command `{program}`: {err}"),
+            };
+            (Failure::Other, msg)
+        })?;
+    if !status.success() {
+        let msg = match status.code() {
+            Some(code) => anyhow!(
+                "build command `{}` failed with exit code {code}; fix the build error above or skip it with --no-build",
+                command.join(" ")
+            ),
+            None => anyhow!(
+                "build command `{}` was terminated by a signal",
+                command.join(" ")
+            ),
+        };
+        return Err((Failure::InvalidApp, msg));
+    }
+    Ok(())
+}
+
+fn build(dir: &Path, output: Option<PathBuf>, no_build: bool) -> Result<()> {
     if !dir.is_dir() {
-        bail!("{} is not an app folder", dir.display());
+        return Err((
+            Failure::InvalidApp,
+            anyhow!("{} is not an app folder", dir.display()),
+        ));
+    }
+    if !no_build {
+        let manifest = Manifest::from_path(dir.join("app.toml"))
+            .with_context(|| format!("couldn't read the app in {}", dir.display()))
+            .map_err(|err| (Failure::InvalidApp, err))?;
+        if let Some(build_cfg) = &manifest.build {
+            run_build_command(dir, &build_cfg.command)?;
+        }
     }
     // Loading the app first means a bundle that can't run is never written.
     let (bundle, _) = open(dir)?;
     let output = output.unwrap_or_else(|| dir.join(bundle.file_name()));
-    bundle.write_to_path(&output)?;
+    bundle
+        .write_to_path(&output)
+        .map_err(|err| (Failure::Other, err.into()))?;
     println!("Built {}", output.display());
     println!("Digest {}", bundle.digest());
     Ok(())
@@ -144,7 +220,9 @@ fn build(dir: &Path, output: Option<PathBuf>) -> Result<()> {
 /// The execution context from `--person` or `--as`: who the app runs as.
 fn context(file: Option<&Path>, test_person: Option<TestPerson>) -> Result<ExecutionContext> {
     Ok(match (file, test_person) {
-        (Some(file), _) => ExecutionContext::for_person(person::from_path(file)?),
+        (Some(file), _) => ExecutionContext::for_person(
+            person::from_path(file).map_err(|err| (Failure::Usage, err))?,
+        ),
         (None, Some(test_person)) => ExecutionContext::for_person(test_person.person()),
         (None, None) => ExecutionContext::default(),
     })
@@ -179,20 +257,7 @@ fn run(
             context: context.clone(),
             log: Arc::new(|line: &str| println!("{line}")),
         };
-        let report = match app.run(options) {
-            Ok(report) => report,
-            Err(RunError::CapabilityDenied(denied)) => {
-                let capability = denied.capability;
-                if app.manifest().capabilities.contains(&capability) {
-                    bail!("{denied}\nIf you trust this app, allow it with --grant {capability}");
-                }
-                bail!(
-                    "{denied}\nThe app doesn't ask for it: add `{}` under [capabilities] in app.toml",
-                    capability.how_to_ask()
-                );
-            }
-            Err(err) => return Err(err.into()),
-        };
+        let report = app.run(options).map_err(|err| run_failure(err, &app))?;
         fuel += report.fuel_used;
         elapsed += report.elapsed;
         peak_memory = peak_memory.max(report.peak_memory_bytes);
@@ -218,6 +283,30 @@ fn run(
         );
     }
     Ok(())
+}
+
+fn run_failure(err: RunError, app: &App) -> (Failure, anyhow::Error) {
+    let kind = match &err {
+        RunError::CapabilityDenied(denied) => {
+            let capability = denied.capability;
+            let hint = if app.manifest().capabilities.contains(&capability) {
+                format!("If you trust this app, allow it with --grant {capability}")
+            } else {
+                format!(
+                    "The app doesn't ask for it: add `{}` under [capabilities] in app.toml",
+                    capability.how_to_ask()
+                )
+            };
+            return (Failure::Denied, anyhow!("{denied}\n{hint}"));
+        }
+        RunError::Limit(LimitExceeded::Memory { .. }) => Failure::Memory,
+        RunError::Limit(LimitExceeded::Fuel { .. }) => Failure::Fuel,
+        RunError::Limit(LimitExceeded::Timeout { .. }) => Failure::Timeout,
+        RunError::Crashed(_) => Failure::Crash,
+        RunError::Host(HostError::LogLimit) => Failure::LogLimit,
+        RunError::Host(_) => Failure::Host,
+    };
+    (kind, err.into())
 }
 
 fn verify(path: &Path) -> Result<()> {

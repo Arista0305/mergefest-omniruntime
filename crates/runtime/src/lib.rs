@@ -13,8 +13,9 @@
 //! ```
 //!
 //! [`Runtime::load`] compiles the module once and checks that it only imports functions
-//! the host offers. [`App::run`] then makes a fresh, limited instance for every run, so
-//! runs share nothing except what the app keeps in storage.
+//! the host offers and declares the capabilities its imports need. [`App::run`] then
+//! makes a fresh, limited instance for every run, so runs share nothing except what
+//! the app keeps in storage.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -64,6 +65,24 @@ pub enum LoadError {
         /// Its real signature.
         expected: String,
     },
+    /// An imported host function needs a capability the manifest didn't declare.
+    #[error(
+        "the module uses `omnirt.{name}`, which needs the `{capability}` capability: add `{request}` under [capabilities] in app.toml",
+        request = capability.how_to_ask()
+    )]
+    MissingCapability {
+        /// The imported function.
+        name: &'static str,
+        /// The capability it needs.
+        capability: Capability,
+    },
+    /// The module imports the data-point reader but the manifest declares no data points.
+    #[error(
+        "the module uses `omnirt.data_point_get` but asks for no data points: add a data point under [capabilities] in app.toml, for example `{example}` (supported: {supported})",
+        example = Capability::PersonFullName.how_to_ask(),
+        supported = Capability::data_point_names()
+    )]
+    MissingDataPoints,
     /// A required export is missing or has the wrong type.
     #[error("the module must export {0}")]
     MissingExport(&'static str),
@@ -156,7 +175,7 @@ impl Runtime {
         let module = Module::from_binary(&self.engine, bundle.wasm())
             .map_err(|e| LoadError::InvalidModule(format!("{e:#}")))?;
 
-        // Every import must be a host function, with the right type.
+        // Every import must be a host function with the right type and declaration.
         let mut uses_host = false;
         for import in module.imports() {
             let function = omnirt_host::function(import.name())
@@ -170,6 +189,19 @@ impl Runtime {
                     name: function.name.to_owned(),
                     expected: function.signature(),
                 });
+            }
+            if let Some(capability) = function.capability
+                && !manifest.capabilities.contains(&capability)
+            {
+                return Err(LoadError::MissingCapability {
+                    name: function.name,
+                    capability,
+                });
+            }
+            if function.name == "data_point_get"
+                && !manifest.capabilities.iter().any(|cap| cap.is_data_point())
+            {
+                return Err(LoadError::MissingDataPoints);
             }
             uses_host = true;
         }
