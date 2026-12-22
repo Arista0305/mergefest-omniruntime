@@ -1,0 +1,12 @@
+manifest_version = 1
+
+[app]
+name = "hello_c"
+version = "0.1.0"
+description = "Says hello from C without a standard library."
+
+[execution]
+entry = "target/hello_c.wasm"
+
+[build]
+command = ["sh", "build.sh"]
