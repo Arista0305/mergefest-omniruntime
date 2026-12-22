@@ -1,6 +1,19 @@
 # Application format
 
-An app is an `app.toml` and a WebAssembly module. `omnirt build` packs them into a `.omni` bundle.
+An app contains an `app.toml`, a WebAssembly module and optionally an `assets/` directory.
+`omnirt build` packs them into a `.omni` bundle.
+
+## Assets
+
+Put templates, word lists and other files to include under `assets/`. The build packs
+regular files at every depth, including hidden files. Missing `assets/` and empty
+directories add no entries. The path `assets` must be a directory if present.
+
+The build rejects symbolic links, Windows junctions and other special files at
+`assets/` or anywhere inside it. Names must be UTF-8 and cannot contain `\` or
+`:`. Entries keep their `assets/` prefix and use `/` between folders on every
+platform. Each path must fit a USTAR header. Asset files count toward the 64 MiB
+total for all files in the bundle.
 
 ## `app.toml`
 
