@@ -12,6 +12,9 @@ name = "simple_counter"
 version = "0.1.0"
 description = "Counts how many times it has run."
 
+[build]
+command = ["cargo", "build", "--target", "wasm32-unknown-unknown", "--release"]
+
 [execution]
 entry = "target/wasm32-unknown-unknown/release/simple_counter.wasm"
 
@@ -31,6 +34,7 @@ data_points = []
 | `app.name` | yes | 1 to 64 lowercase letters, digits and underscores, starting with a letter, such as `mess_menu` (Omniport's rule for app names) | |
 | `app.version` | yes | a version like `1.2.0` | |
 | `app.description` | no | any text | |
+| `build.command` | no | list of words: program and arguments run by `omnirt build` inside the app folder (never run by `omnirt run` or `omnirt verify`) | |
 | `execution.entry` | yes | a path inside the app to a `.wasm` file, with `/` between folders | |
 | `limits.memory_mb` | no | 1 to 4096 | 64 |
 | `limits.timeout_ms` | no | 1 to 600000 | 3000 |

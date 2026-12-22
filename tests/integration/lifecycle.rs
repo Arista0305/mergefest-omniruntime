@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use omnirt_bundle::{Bundle, BundleError};
 use omnirt_host::{HostError, Storage};
 use omnirt_manifest::Capability;
-use omnirt_runtime::RunError;
+use omnirt_runtime::{LoadError, RunError};
 
 use crate::support::{Logs, bundle, bundle_of, load, storage, wasm};
 
@@ -46,20 +46,26 @@ fn storage_works_when_asked_for_and_granted() {
 
 #[test]
 fn storage_needs_both_the_manifest_and_the_host_to_allow_it() {
-    let asks = load(&bundle("counter", "[capabilities]\nstorage = true\n")).unwrap();
-    let does_not_ask = load(&bundle("counter", "")).unwrap();
-    let logs = Logs::default();
-
-    // The app asks, but the host doesn't allow it; then the host allows it, but the app
-    // never asked. Either way the call is refused before it does anything.
-    for (app, allowed) in [(&asks, BTreeSet::new()), (&does_not_ask, storage())] {
-        match app.run(logs.options(allowed, &Storage::new())) {
-            Err(RunError::CapabilityDenied(denied)) => {
-                assert_eq!(denied.capability, Capability::Storage);
+    let err = load(&bundle("counter", "")).err().unwrap();
+    assert!(
+        matches!(
+            err,
+            LoadError::MissingCapability {
+                capability: Capability::Storage,
+                ..
             }
-            other => panic!("expected the storage call to be refused, got {other:?}"),
-        }
-    }
+        ),
+        "{err}"
+    );
+
+    let asks = load(&bundle("counter", "[capabilities]\nstorage = true\n")).unwrap();
+    let (logs, data) = (Logs::default(), Storage::new());
+
+    let err = asks.run(logs.options(BTreeSet::new(), &data)).unwrap_err();
+    assert!(
+        matches!(&err, RunError::CapabilityDenied(d) if d.capability == Capability::Storage),
+        "{err:?}"
+    );
     assert!(logs.lines().is_empty());
 }
 
@@ -92,15 +98,29 @@ fn denied_storage_delete_leaves_existing_data_intact() {
     let (logs, data) = (Logs::default(), Storage::new());
     counter.run(logs.options(storage(), &data)).unwrap();
 
-    for (manifest, allowed) in [(STORAGE, BTreeSet::new()), ("", storage())] {
-        let delete = load(&bundle_of("counter", wasm("storage-delete"), manifest)).unwrap();
-        let err = delete.run(logs.options(allowed, &data)).unwrap_err();
-        assert!(
-            matches!(err, RunError::CapabilityDenied(ref denied)
-            if denied.capability == Capability::Storage && denied.function == "omnirt.storage_delete"),
-            "{err:?}"
-        );
-    }
+    let missing = load(&bundle_of("counter", wasm("storage-delete"), ""))
+        .err()
+        .unwrap();
+    assert!(
+        matches!(
+            missing,
+            LoadError::MissingCapability {
+                name: "storage_delete",
+                capability: Capability::Storage
+            }
+        ),
+        "{missing:?}"
+    );
+
+    let delete = load(&bundle_of("counter", wasm("storage-delete"), STORAGE)).unwrap();
+    let err = delete
+        .run(logs.options(BTreeSet::new(), &data))
+        .unwrap_err();
+    assert!(
+        matches!(err, RunError::CapabilityDenied(ref denied)
+        if denied.capability == Capability::Storage && denied.function == "omnirt.storage_delete"),
+        "{err:?}"
+    );
 
     counter.run(logs.options(storage(), &data)).unwrap();
     assert_eq!(logs.lines(), ["count: 1", "count: 2"]);
