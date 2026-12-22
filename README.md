@@ -28,7 +28,7 @@ rustup target add wasm32-unknown-unknown
 cargo install --path crates/cli
 
 cd examples/hello-world
-cargo build --target wasm32-unknown-unknown --release
+omnirt build
 omnirt run
 ```
 

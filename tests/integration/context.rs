@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use omnirt_host::{ExecutionContext, HostError, Person, Storage};
 use omnirt_manifest::Capability;
-use omnirt_runtime::RunError;
+use omnirt_runtime::{LoadError, RunError};
 
 use crate::support::{Logs, bundle, load, storage};
 
@@ -38,21 +38,20 @@ fn a_granted_data_point_is_read_from_the_person() {
 
 #[test]
 fn a_data_point_needs_both_the_manifest_and_the_host_to_allow_it() {
+    let err = load(&bundle("person-name", "")).err().unwrap();
+    assert!(matches!(err, LoadError::MissingDataPoints), "{err}");
+
     let asks = load(&bundle("person-name", ASKS_FOR_NAME)).unwrap();
-    let does_not_ask = load(&bundle("person-name", "")).unwrap();
     let logs = Logs::default();
 
-    // Asked for but not granted, then granted but never asked for. Either way the call is
-    // refused before anything about the person is read.
-    for (app, allowed) in [(&asks, BTreeSet::new()), (&does_not_ask, full_name())] {
-        match app.run(logs.options_with(allowed, &Storage::new(), rahul())) {
-            Err(RunError::CapabilityDenied(denied)) => {
-                assert_eq!(denied.capability, Capability::PersonFullName);
-                assert_eq!(denied.function, "omnirt.data_point_get");
-            }
-            other => panic!("expected the data point to be refused, got {other:?}"),
-        }
-    }
+    let err = asks
+        .run(logs.options_with(BTreeSet::new(), &Storage::new(), rahul()))
+        .unwrap_err();
+    assert!(
+        matches!(&err, RunError::CapabilityDenied(d)
+            if d.capability == Capability::PersonFullName && d.function == "omnirt.data_point_get"),
+        "{err:?}"
+    );
     assert!(logs.lines().is_empty());
 }
 
@@ -87,7 +86,7 @@ fn without_a_person_a_granted_data_point_has_no_value() {
 #[test]
 fn storage_and_data_points_are_granted_separately() {
     // Storage granted doesn't give the name...
-    let name_app = load(&bundle("person-name", "[capabilities]\nstorage = true\n")).unwrap();
+    let name_app = load(&bundle("person-name", ASKS_FOR_NAME)).unwrap();
     let err = name_app
         .run(Logs::default().options_with(storage(), &Storage::new(), rahul()))
         .unwrap_err();
@@ -97,7 +96,7 @@ fn storage_and_data_points_are_granted_separately() {
     );
 
     // ...and the name granted doesn't give storage.
-    let counter = load(&bundle("counter", ASKS_FOR_NAME)).unwrap();
+    let counter = load(&bundle("counter", "[capabilities]\nstorage = true\n")).unwrap();
     let err = counter
         .run(Logs::default().options_with(full_name(), &Storage::new(), rahul()))
         .unwrap_err();

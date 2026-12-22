@@ -18,7 +18,7 @@ rustup target add wasm32-unknown-unknown    # once
 cargo install --path crates/cli             # once, from the repo root
 
 cd examples/hello-world
-cargo build --target wasm32-unknown-unknown --release
+omnirt build
 omnirt run
 ```
 
@@ -26,7 +26,7 @@ That prints `Hello from OmniRuntime!`. `simple-counter` asks for storage, so it 
 
 ```sh
 cd examples/simple-counter
-cargo build --target wasm32-unknown-unknown --release
+omnirt build
 omnirt run --grant storage --repeat 3
 ```
 
@@ -36,7 +36,7 @@ It prints "This app has run 1 time.", then 2, then 3. Each run starts with fresh
 
 ```sh
 cd examples/mess-menu
-cargo build --target wasm32-unknown-unknown --release
+omnirt build
 omnirt run --person person.toml --grant person.full_name
 ```
 

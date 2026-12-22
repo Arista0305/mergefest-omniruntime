@@ -5,6 +5,9 @@ name = "simple_counter"
 version = "0.1.0"
 description = "Counts how many times it has run, using its own storage."
 
+[build]
+command = ["cargo", "build", "--target", "wasm32-unknown-unknown", "--release"]
+
 [execution]
 entry = "target/wasm32-unknown-unknown/release/simple_counter.wasm"
 

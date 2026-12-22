@@ -138,10 +138,21 @@ pub struct Manifest {
     pub description: Option<String>,
     /// Path of the app's WebAssembly module, relative to `app.toml`.
     pub entry: String,
+    /// The optional `[build]` table.
+    pub build: Option<Build>,
     /// The `[limits]` table, with defaults filled in.
     pub limits: Limits,
     /// What the app asks to be allowed to do.
     pub capabilities: BTreeSet<Capability>,
+}
+
+/// The optional `[build]` table.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Build {
+    /// The program and its arguments to run before bundling, e.g.
+    /// `["cargo", "build", "--target", "wasm32-unknown-unknown", "--release"]`.
+    pub command: Vec<String>,
 }
 
 /// The `[limits]` table.
@@ -181,20 +192,43 @@ pub enum ManifestError {
     /// The text is not valid TOML, has unknown keys, or has values of the wrong type.
     #[error("app.toml is not in the expected format: {0}")]
     Syntax(#[from] toml::de::Error),
-    /// A value is not allowed.
-    #[error("app.toml: `{field}` {message}")]
-    Invalid {
-        /// The field, e.g. `app.name`.
-        field: &'static str,
-        /// What is wrong and how to fix it.
-        message: String,
-    },
+    /// The bytes supplied to [`Manifest::from_slice`] are not UTF-8.
+    #[error("app.toml is not valid UTF-8 text")]
+    Utf8(#[from] std::str::Utf8Error),
+    /// The problems found while checking the decoded manifest.
+    #[error("{}", DisplayProblems(.0))]
+    Invalid(Vec<Problem>),
 }
 
-fn invalid(field: &'static str, message: impl Into<String>) -> ManifestError {
-    ManifestError::Invalid {
-        field,
-        message: message.into(),
+/// One problem with a manifest value.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Problem {
+    /// The field, e.g. `app.name`.
+    pub field: &'static str,
+    /// What is wrong and how to fix it.
+    pub message: String,
+}
+
+impl Problem {
+    fn new(field: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            field,
+            message: message.into(),
+        }
+    }
+}
+
+struct DisplayProblems<'a>(&'a [Problem]);
+
+impl fmt::Display for DisplayProblems<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let count = self.0.len();
+        let label = if count == 1 { "problem" } else { "problems" };
+        write!(f, "app.toml has {count} {label}:")?;
+        for Problem { field, message } in self.0 {
+            write!(f, "\n  - `{field}`: {message}")?;
+        }
+        Ok(())
     }
 }
 
@@ -211,9 +245,7 @@ impl Manifest {
 
     /// Reads and checks `app.toml` from bytes, e.g. from inside a bundle.
     pub fn from_slice(bytes: &[u8]) -> Result<Self, ManifestError> {
-        let text = std::str::from_utf8(bytes)
-            .map_err(|_| invalid("app.toml", "is not valid UTF-8 text"))?;
-        text.parse()
+        std::str::from_utf8(bytes)?.parse()
     }
 }
 
@@ -224,6 +256,7 @@ struct RawManifest {
     manifest_version: Option<u32>,
     app: RawApp,
     execution: RawExecution,
+    build: Option<Build>,
     #[serde(default)]
     limits: Limits,
     #[serde(default)]
@@ -258,47 +291,63 @@ impl FromStr for Manifest {
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let raw: RawManifest = toml::from_str(text)?;
+        let mut problems = Vec::new();
 
         match raw.manifest_version {
             Some(MANIFEST_VERSION) => {}
-            Some(other) => {
-                return Err(invalid(
-                    "manifest_version",
-                    format!("is {other}, but this omnirt only understands {MANIFEST_VERSION}"),
+            Some(other) => problems.push(Problem::new(
+                "manifest_version",
+                format!("is {other}, but this omnirt only understands {MANIFEST_VERSION}"),
+            )),
+            None => problems.push(Problem::new(
+                "manifest_version",
+                format!("is missing: add `manifest_version = {MANIFEST_VERSION}` at the top"),
+            )),
+        }
+
+        if let Err(message) = check_name(&raw.app.name) {
+            problems.push(Problem::new("app.name", message));
+        }
+        let version = semver::Version::parse(&raw.app.version);
+        if let Err(err) = &version {
+            problems.push(Problem::new(
+                "app.version",
+                format!("`{}` is not a version like `0.1.0`: {err}", raw.app.version),
+            ));
+        }
+        if let Err(message) = check_entry(&raw.execution.entry) {
+            problems.push(Problem::new("execution.entry", message));
+        }
+
+        if let Some(build) = &raw.build {
+            if build.command.is_empty() {
+                problems.push(Problem::new(
+                    "build.command",
+                    "must not be empty: give the program and its arguments, such as `[\"cargo\", \"build\", \"--target\", \"wasm32-unknown-unknown\", \"--release\"]`",
                 ));
-            }
-            None => {
-                return Err(invalid(
-                    "manifest_version",
-                    format!("is missing: add `manifest_version = {MANIFEST_VERSION}` at the top"),
+            } else if build.command[0].trim().is_empty() {
+                problems.push(Problem::new(
+                    "build.command",
+                    "the program name (first item) must not be empty",
                 ));
             }
         }
 
-        check_name(&raw.app.name).map_err(|message| invalid("app.name", message))?;
-        let version = semver::Version::parse(&raw.app.version).map_err(|err| {
-            invalid(
-                "app.version",
-                format!("`{}` is not a version like `0.1.0`: {err}", raw.app.version),
-            )
-        })?;
-        check_entry(&raw.execution.entry).map_err(|message| invalid("execution.entry", message))?;
-
         let limits = raw.limits;
         if limits.memory_mb == 0 || limits.memory_mb > MAX_MEMORY_MB {
-            return Err(invalid(
+            problems.push(Problem::new(
                 "limits.memory_mb",
                 format!("must be from 1 to {MAX_MEMORY_MB}"),
             ));
         }
         if limits.timeout_ms == 0 || limits.timeout_ms > MAX_TIMEOUT_MS {
-            return Err(invalid(
+            problems.push(Problem::new(
                 "limits.timeout_ms",
                 format!("must be from 1 to {MAX_TIMEOUT_MS}"),
             ));
         }
         if limits.fuel == 0 {
-            return Err(invalid("limits.fuel", "must be at least 1"));
+            problems.push(Problem::new("limits.fuel", "must be at least 1"));
         }
 
         let mut capabilities = BTreeSet::new();
@@ -306,26 +355,31 @@ impl FromStr for Manifest {
             capabilities.insert(Capability::Storage);
         }
         for name in &raw.capabilities.data_points {
-            let data_point = Capability::data_point(name).ok_or_else(|| {
-                invalid(
+            if let Some(data_point) = Capability::data_point(name) {
+                capabilities.insert(data_point);
+            } else {
+                problems.push(Problem::new(
                     "capabilities.data_points",
                     format!(
                         "has `{name}`, which is not a data point omnirt supports (supported: {})",
                         Capability::data_point_names()
                     ),
-                )
-            })?;
-            capabilities.insert(data_point);
+                ));
+            }
         }
 
-        Ok(Manifest {
-            name: raw.app.name,
-            version,
-            description: raw.app.description,
-            entry: raw.execution.entry,
-            limits,
-            capabilities,
-        })
+        match version {
+            Ok(version) if problems.is_empty() => Ok(Manifest {
+                name: raw.app.name,
+                version,
+                description: raw.app.description,
+                entry: raw.execution.entry,
+                build: raw.build,
+                limits,
+                capabilities,
+            }),
+            _ => Err(ManifestError::Invalid(problems)),
+        }
     }
 }
 
@@ -389,6 +443,7 @@ entry = "hello.wasm"
         assert_eq!(manifest.name, "hello_world");
         assert_eq!(manifest.version, semver::Version::new(0, 1, 0));
         assert_eq!(manifest.entry, "hello.wasm");
+        assert_eq!(manifest.build, None);
         assert_eq!(manifest.limits, Limits::default());
         assert!(manifest.capabilities.is_empty());
 
@@ -421,9 +476,12 @@ entry = "hello.wasm"
         for name in ["person.email", "storage", "full_name"] {
             let text = format!("{MINIMAL}\n[capabilities]\ndata_points = [\"{name}\"]\n");
             match text.parse::<Manifest>() {
-                Err(ManifestError::Invalid { field, message }) => {
-                    assert_eq!(field, "capabilities.data_points");
-                    assert!(message.contains(name), "{message}");
+                Err(ManifestError::Invalid(problems)) => {
+                    let [problem] = problems.as_slice() else {
+                        panic!("expected one problem, got {problems:?}");
+                    };
+                    assert_eq!(problem.field, "capabilities.data_points");
+                    assert!(problem.message.contains(name), "{}", problem.message);
                 }
                 other => panic!("{name}: expected it to be refused, got {other:?}"),
             }
@@ -444,7 +502,26 @@ entry = "hello.wasm"
     fn unknown_keys_are_errors() {
         let typo = MINIMAL.replace("[execution]", "[limits]\nmemroy_mb = 8\n\n[execution]");
         let err = typo.parse::<Manifest>().unwrap_err();
+        assert!(matches!(err, ManifestError::Syntax(_)), "{err}");
         assert!(err.to_string().contains("memroy_mb"), "{err}");
+    }
+
+    #[test]
+    fn invalid_input_stops_before_value_checks() {
+        for text in [
+            MINIMAL.replace("\"hello_world\"", "\"unterminated"),
+            MINIMAL.replace("\"hello_world\"", "false"),
+            MINIMAL.replace("name = \"hello_world\"", ""),
+        ] {
+            assert!(matches!(
+                text.parse::<Manifest>(),
+                Err(ManifestError::Syntax(_))
+            ));
+        }
+        assert!(matches!(
+            Manifest::from_slice(&[0xff]),
+            Err(ManifestError::Utf8(_))
+        ));
     }
 
     #[test]
@@ -464,8 +541,92 @@ entry = "hello.wasm"
         ];
         for (from, to, field) in cases {
             match MINIMAL.replace(from, to).parse::<Manifest>() {
-                Err(ManifestError::Invalid { field: got, .. }) => assert_eq!(got, field),
+                Err(ManifestError::Invalid(problems)) => {
+                    let [problem] = problems.as_slice() else {
+                        panic!("expected one problem, got {problems:?}");
+                    };
+                    assert_eq!(problem.field, field);
+                }
                 other => panic!("{to}: expected a problem with {field}, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn reports_problems_across_fields_and_data_points() {
+        let text = r#"
+manifest_version = 2
+
+[app]
+name = "Hello World"
+version = "v1"
+
+[execution]
+entry = "../app.wasm"
+
+[limits]
+memory_mb = 0
+timeout_ms = 600001
+fuel = 0
+
+[capabilities]
+data_points = ["person.email", "person.full_name", "person.phone"]
+"#;
+        let err = Manifest::from_slice(text.as_bytes()).unwrap_err();
+        let ManifestError::Invalid(problems) = &err else {
+            panic!("expected value problems, got {err:?}");
+        };
+        let fields: Vec<_> = problems.iter().map(|problem| problem.field).collect();
+        assert_eq!(
+            fields,
+            [
+                "manifest_version",
+                "app.name",
+                "app.version",
+                "execution.entry",
+                "limits.memory_mb",
+                "limits.timeout_ms",
+                "limits.fuel",
+                "capabilities.data_points",
+                "capabilities.data_points",
+            ]
+        );
+        assert!(problems[7].message.contains("person.email"));
+        assert!(problems[8].message.contains("person.phone"));
+
+        let output = err.to_string();
+        let mut lines = output.lines();
+        assert_eq!(lines.next(), Some("app.toml has 9 problems:"));
+        for Problem { field, message } in problems {
+            assert_eq!(
+                lines.next(),
+                Some(format!("  - `{field}`: {message}").as_str())
+            );
+        }
+        assert_eq!(lines.next(), None);
+    }
+
+    #[test]
+    fn build_section_is_optional_and_validated() {
+        let with_build: Manifest =
+            format!("{MINIMAL}\n[build]\ncommand = [\"cargo\", \"build\", \"--release\"]\n")
+                .parse()
+                .unwrap();
+        assert_eq!(
+            with_build.build,
+            Some(Build {
+                command: vec!["cargo".into(), "build".into(), "--release".into()],
+            })
+        );
+
+        for bad in ["command = []", "command = [\"\"]", "command = [\"   \"]"] {
+            let text = format!("{MINIMAL}\n[build]\n{bad}\n");
+            match text.parse::<Manifest>() {
+                Err(ManifestError::Invalid(problems)) => {
+                    assert_eq!(problems.len(), 1, "{bad}: {problems:?}");
+                    assert_eq!(problems[0].field, "build.command");
+                }
+                other => panic!("{bad}: expected build.command error, got {other:?}"),
             }
         }
     }
