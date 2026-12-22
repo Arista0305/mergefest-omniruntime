@@ -138,10 +138,21 @@ pub struct Manifest {
     pub description: Option<String>,
     /// Path of the app's WebAssembly module, relative to `app.toml`.
     pub entry: String,
+    /// The optional `[build]` table.
+    pub build: Option<Build>,
     /// The `[limits]` table, with defaults filled in.
     pub limits: Limits,
     /// What the app asks to be allowed to do.
     pub capabilities: BTreeSet<Capability>,
+}
+
+/// The optional `[build]` table.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Build {
+    /// The program and its arguments to run before bundling, e.g.
+    /// `["cargo", "build", "--target", "wasm32-unknown-unknown", "--release"]`.
+    pub command: Vec<String>,
 }
 
 /// The `[limits]` table.
@@ -245,6 +256,7 @@ struct RawManifest {
     manifest_version: Option<u32>,
     app: RawApp,
     execution: RawExecution,
+    build: Option<Build>,
     #[serde(default)]
     limits: Limits,
     #[serde(default)]
@@ -307,6 +319,20 @@ impl FromStr for Manifest {
             problems.push(Problem::new("execution.entry", message));
         }
 
+        if let Some(build) = &raw.build {
+            if build.command.is_empty() {
+                problems.push(Problem::new(
+                    "build.command",
+                    "must not be empty: give the program and its arguments, such as `[\"cargo\", \"build\", \"--target\", \"wasm32-unknown-unknown\", \"--release\"]`",
+                ));
+            } else if build.command[0].trim().is_empty() {
+                problems.push(Problem::new(
+                    "build.command",
+                    "the program name (first item) must not be empty",
+                ));
+            }
+        }
+
         let limits = raw.limits;
         if limits.memory_mb == 0 || limits.memory_mb > MAX_MEMORY_MB {
             problems.push(Problem::new(
@@ -348,6 +374,7 @@ impl FromStr for Manifest {
                 version,
                 description: raw.app.description,
                 entry: raw.execution.entry,
+                build: raw.build,
                 limits,
                 capabilities,
             }),
@@ -416,6 +443,7 @@ entry = "hello.wasm"
         assert_eq!(manifest.name, "hello_world");
         assert_eq!(manifest.version, semver::Version::new(0, 1, 0));
         assert_eq!(manifest.entry, "hello.wasm");
+        assert_eq!(manifest.build, None);
         assert_eq!(manifest.limits, Limits::default());
         assert!(manifest.capabilities.is_empty());
 
@@ -576,5 +604,30 @@ data_points = ["person.email", "person.full_name", "person.phone"]
             );
         }
         assert_eq!(lines.next(), None);
+    }
+
+    #[test]
+    fn build_section_is_optional_and_validated() {
+        let with_build: Manifest =
+            format!("{MINIMAL}\n[build]\ncommand = [\"cargo\", \"build\", \"--release\"]\n")
+                .parse()
+                .unwrap();
+        assert_eq!(
+            with_build.build,
+            Some(Build {
+                command: vec!["cargo".into(), "build".into(), "--release".into()],
+            })
+        );
+
+        for bad in ["command = []", "command = [\"\"]", "command = [\"   \"]"] {
+            let text = format!("{MINIMAL}\n[build]\n{bad}\n");
+            match text.parse::<Manifest>() {
+                Err(ManifestError::Invalid(problems)) => {
+                    assert_eq!(problems.len(), 1, "{bad}: {problems:?}");
+                    assert_eq!(problems[0].field, "build.command");
+                }
+                other => panic!("{bad}: expected build.command error, got {other:?}"),
+            }
+        }
     }
 }
