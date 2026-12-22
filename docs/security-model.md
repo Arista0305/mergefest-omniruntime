@@ -4,7 +4,13 @@ OmniRuntime is meant to run apps you don't fully trust. This page says what Omni
 
 ## What an app can do
 
-Compute, use memory up to its limit, and call `log`, `storage_get`, `storage_set` and `data_point_get`. Nothing else: there is no WASI, so no files, network, clock, randomness, environment or processes. A module that imports anything else isn't loaded.
+An app can compute and use memory up to its limit. Core modules can call
+`log`, `storage_get`, `storage_set` and `data_point_get`. Components can import
+the three WIT interfaces `omnirt:app/logging`, `omnirt:app/storage` and
+`omnirt:app/data-points`. Both formats require explicit grants for storage
+and data points. The runtime rejects other imports, including WASI, so apps
+have no direct access to files, the network, clocks, randomness, the
+environment or processes.
 
 ## What protects what
 

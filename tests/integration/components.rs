@@ -24,10 +24,11 @@ fn check_interfaces_before_running() {
         let text = format!(r#"(component (import "{name}" (instance)))"#);
         load(&component(&text, ""))
     };
-    assert!(matches!(
-        check("omnirt:app/storage@0.1.0"),
-        Err(LoadError::MissingCapability { .. })
-    ));
+    let err = check("omnirt:app/storage@0.1.0").err().unwrap();
+    assert!(matches!(err, LoadError::MissingCapability { .. }));
+    let message = err.to_string();
+    assert!(message.contains("`omnirt:app/storage`"), "{message}");
+    assert!(message.contains("`storage = true`"), "{message}");
     assert!(matches!(
         check("omnirt:app/data-points@0.1.0"),
         Err(LoadError::MissingDataPoints)

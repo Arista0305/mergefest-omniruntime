@@ -15,7 +15,7 @@ pub(super) fn load(
             "omnirt:app/storage@0.1.0" => {
                 if !manifest.capabilities.contains(&Capability::Storage) {
                     return Err(LoadError::MissingCapability {
-                        name: "storage",
+                        name: "omnirt:app/storage",
                         capability: Capability::Storage,
                     });
                 }

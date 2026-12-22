@@ -66,13 +66,14 @@ pub enum LoadError {
         /// Its real signature.
         expected: String,
     },
-    /// An imported host function needs a capability the manifest didn't declare.
+    /// An imported host function or interface needs a capability the manifest didn't declare.
     #[error(
-        "the module uses `omnirt.{name}`, which needs the `{capability}` capability: add `{request}` under [capabilities] in app.toml",
+        "the app uses `{prefix}{name}`, which needs the `{capability}` capability: add `{request}` under [capabilities] in app.toml",
+        prefix = if .name.starts_with("omnirt:") { "" } else { "omnirt." },
         request = capability.how_to_ask()
     )]
     MissingCapability {
-        /// The imported function.
+        /// The core function name or fully qualified component interface.
         name: &'static str,
         /// The capability it needs.
         capability: Capability,

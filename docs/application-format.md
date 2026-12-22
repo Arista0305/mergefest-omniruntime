@@ -1,6 +1,6 @@
 # Application format
 
-An app contains an `app.toml`, a WebAssembly module and optionally an `assets/` directory.
+An app contains an `app.toml`, a WebAssembly core module or component and optionally an `assets/` directory.
 `omnirt build` packs them into a `.omni` bundle.
 
 ## Assets
@@ -57,9 +57,12 @@ data_points = []
 
 Unknown keys are errors, so a typo is reported instead of ignored. The name is also the name of the app's storage.
 
-## The module
+## The entry point
 
-The entry must be a binary WebAssembly module, not the text format. It must:
+`execution.entry` points to a binary WebAssembly core module or component.
+For component imports, exports and a worked example, see [Running a WebAssembly component](component-model.md).
+
+A core module must:
 
 - export a function `run` that takes and returns nothing. omnirt calls it once per run.
 - export its memory as `memory` if it imports any host function.
@@ -67,7 +70,7 @@ The entry must be a binary WebAssembly module, not the text format. It must:
 
 Each run starts from a fresh instance: nothing in memory survives from one run to the next.
 
-## Host functions
+## Host functions for core modules
 
 All come from the import module `omnirt`. Every parameter and result is an `i32`. Pointers and lengths point into the app's memory.
 
