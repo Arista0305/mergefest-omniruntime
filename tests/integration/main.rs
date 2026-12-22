@@ -5,6 +5,7 @@
 
 mod support;
 
+mod clock;
 mod context;
 mod isolation;
 mod lifecycle;

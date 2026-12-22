@@ -4,7 +4,7 @@ OmniRuntime is meant to run apps you don't fully trust. This page says what Omni
 
 ## What an app can do
 
-Compute, use memory up to its limit, and call `log`, `storage_get`, `storage_set` and `data_point_get`. Nothing else: there is no WASI, so no files, network, clock, randomness, environment or processes. A module that imports anything else isn't loaded.
+Compute, use memory up to its limit, and call `log`, `storage_get`, `storage_set`, `data_point_get` and `clock_now`. Nothing else: there is no WASI, so no files, network, randomness, environment or processes. A module that imports anything else isn't loaded.
 
 ## What protects what
 
@@ -14,6 +14,8 @@ Compute, use memory up to its limit, and call `log`, `storage_get`, `storage_set
 | Calling host code it wasn't given | Only `omnirt` functions exist, and imports are checked at load | `runtime` |
 | Using storage without permission | `Grants::require` first in every storage function | `host` |
 | Reading information about the person without permission | `data_point_get` checks the data point was granted before it looks at the person, and only ever returns that one value | `host` |
+| Reading the time without permission | `clock_now` checks the `clock` capability before it reads the host's clock | `host` |
+| Timing other programs with the clock | The time is in whole seconds, and stays the same for the whole run | `host` |
 | Passing bad pointers to the host | Every pointer and length is checked against the app's memory | `host` |
 | Using all the memory | Growing past `memory_mb` stops the app, and a module may have only one memory | `runtime` |
 | Endless loops | Fuel, and a time limit | `runtime` |
@@ -32,6 +34,8 @@ Wasmtime being correct. A bug in Wasmtime can break everything above, so keep it
 
 - **`omnirt build` runs the `[build]` command from `app.toml` on your machine.** Only run `omnirt build` on app folders you trust, or pass `--no-build` to skip it. `omnirt run` and `omnirt verify` never execute this command.
 - **omnirt doesn't know who anyone is.** The person in a run is whatever the host says. `omnirt run --person` and `--as` are for testing, and anyone can write any name in a person file. Checking identity is Omniport's job.
+- **An app granted the clock knows when it runs.** It can behave differently on a certain date, so a test run today doesn't show what it does tomorrow. With storage as well, it can record when each run happened, and so when a person uses it. It can also see if the host's clock is wrong.
+- **The clock isn't the only way to measure time.** `clock_now` can't time anything within a run, but an app that also has storage can compare runs to the nearest second, and whoever sees its log can time the lines.
 - **Bundles aren't signed.** The digest shows a bundle hasn't changed since it was built, not who built it.
 - **An app is known by its name.** Two apps with the same name share storage.
 - **Storage is in memory only.** It's gone when `omnirt` exits.

@@ -19,11 +19,11 @@
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use omnirt_bundle::Bundle;
 use omnirt_host::{
-    CapabilityDenied, ExecutionContext, Grants, HostError, HostState, LogSink, Storage,
+    CapabilityDenied, Clock, ExecutionContext, Grants, HostError, HostState, LogSink, Storage,
 };
 use omnirt_manifest::{Capability, Manifest};
 use wasmtime::{Engine, ExternType, InstancePre, Linker, Module, Store, Trap};
@@ -118,6 +118,8 @@ pub struct RunOptions {
     pub context: ExecutionContext,
     /// Where log lines go. Defaults to standard output.
     pub log: LogSink,
+    /// What tells the time to an app granted the clock. Defaults to the system clock.
+    pub clock: Clock,
 }
 
 impl Default for RunOptions {
@@ -127,6 +129,7 @@ impl Default for RunOptions {
             storage: Storage::new(),
             context: ExecutionContext::default(),
             log: Arc::new(|line: &str| println!("{line}")),
+            clock: Arc::new(SystemTime::now),
         }
     }
 }
@@ -265,7 +268,13 @@ impl App {
             .then(|| options.storage.for_app(&self.manifest.name));
         let limits = self.limits();
         let data = RunData {
-            host: HostState::new(granted.clone(), storage, options.context, options.log),
+            host: HostState::new(
+                granted.clone(),
+                storage,
+                options.context,
+                options.log,
+                options.clock,
+            ),
             limiter: MemoryLimiter {
                 limit: limits.memory_bytes,
             },

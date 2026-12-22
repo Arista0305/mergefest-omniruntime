@@ -32,6 +32,7 @@ mod sys {
             buf: *mut u8,
             buf_len: usize,
         ) -> i32;
+        pub fn clock_now() -> u32;
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -49,6 +50,9 @@ mod sys {
             outside()
         }
         pub unsafe fn data_point_get(_: *const u8, _: usize, _: *mut u8, _: usize) -> i32 {
+            outside()
+        }
+        pub unsafe fn clock_now() -> u32 {
             outside()
         }
     }
@@ -119,6 +123,17 @@ pub mod storage {
             -3 => Err(StorageError::InvalidKey),
             other => Err(StorageError::Unknown(other)),
         }
+    }
+}
+
+/// The current date and time. Needs `clock = true` under `[capabilities]` in `app.toml`,
+/// and the host must grant it (`omnirt run --grant clock`); otherwise the call stops the
+/// app.
+pub mod clock {
+    /// Whole seconds since 1970-01-01 00:00 UTC. Every call in one run gives the same time.
+    pub fn unix_seconds() -> u64 {
+        // SAFETY: the function takes no pointers.
+        u64::from(unsafe { super::sys::clock_now() })
     }
 }
 
