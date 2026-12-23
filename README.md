@@ -19,7 +19,7 @@ v0.1 proves the whole path works: write an app, describe it, bundle it, check it
 
 ## Try it
 
-Download the archive and its matching `.sha256` file from the [latest release](https://github.com/IMGIITRoorkee/mergefest-omniruntime/releases/latest). Each archive contains `omnirt` and a `hello-world.omni` bundle you can run without installing Rust.
+Download the archive and its matching `.sha256` file from the [Releases page](https://github.com/IMGIITRoorkee/mergefest-omniruntime/releases). Each archive contains `omnirt` and a `hello-world.omni` bundle you can run without installing Rust.
 
 | Platform | Archive |
 | --- | --- |
@@ -55,6 +55,21 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not extract the archive' }
 Check that the checksum passes before extracting. The last command prints
 `Hello from OmniRuntime!`. To use `omnirt` from any folder, put the extracted
 executable in a directory on your `PATH`.
+
+On macOS, Gatekeeper may block the unsigned `omnirt` binary from a browser
+download. After verifying the archive checksum, run this in the directory
+containing the extracted binary, then retry the `omnirt` command.
+
+```sh
+xattr -d com.apple.quarantine omnirt
+```
+
+In Finder, you can also right-click `omnirt` and choose **Open** where
+available. If macOS blocks it, look for **Open Anyway** under **Privacy &
+Security** in System Settings after trying to open it.
+
+On Windows, Microsoft Defender SmartScreen may show a warning when you run
+`omnirt.exe`.
 
 ### Build from source
 
