@@ -4,21 +4,28 @@ OmniRuntime is meant to run apps you don't fully trust. This page says what Omni
 
 ## What an app can do
 
-Compute, use memory up to its limit, and call `log`, `storage_get`, `storage_set`, `storage_delete`, `data_point_get` and `clock_now`. Nothing else: there is no WASI, so no files, network, randomness, environment or processes. A module that imports anything else isn't loaded.
+An app can compute and use memory up to its limit. Core modules can call `log`,
+`storage_get`, `storage_set`, `storage_delete`, `data_point_get` and
+`clock_now`. Components can import the three WIT interfaces
+`omnirt:app/logging`, `omnirt:app/storage` and `omnirt:app/data-points`. Both
+formats require explicit grants for storage and data points, and core modules
+also need one for the clock. Components can't read the time yet. The runtime
+rejects other imports, including WASI, so apps have no direct access to files,
+the network, randomness, the environment or processes.
 
 ## What protects what
 
 | Threat | Protection | Where |
 | --- | --- | --- |
 | Reading or writing the host's memory | WebAssembly's memory safety, enforced by Wasmtime | Wasmtime |
-| Calling host code it wasn't given | Only `omnirt` functions exist, and imports are checked at load | `runtime` |
+| Calling host code it wasn't given | Core imports and versioned WIT interfaces are checked at load. Both paths exclude WASI | `runtime` |
 | Using storage without permission | Every storage function, including `storage_delete`, checks the grant before reading guest memory or changing data | `host` |
 | Reading information about the person without permission | `data_point_get` checks the data point was granted before it looks at the person, and only ever returns that one value | `host` |
 | Reading the time without permission | `clock_now` checks the `clock` capability before it reads the host's clock | `host` |
 | Timing other programs with the clock | The time is in whole seconds, and stays the same for the whole run | `host` |
-| Passing bad pointers to the host | Every pointer and length is checked against the app's memory | `host` |
-| Using all the memory | Growing past `memory_mb` stops the app, and a module may have only one memory | `runtime` |
-| Endless loops | Fuel, and a time limit | `runtime` |
+| Passing bad pointers to the host | Core calls check pointer ranges. Wasmtime lifts component values through the canonical ABI | `host` |
+| Using all the memory | One memory per module. All modules in a component share one `memory_mb` budget | `runtime` |
+| Endless loops | One fuel budget and epoch deadline per store, including component instantiation | `runtime` |
 | Flooding the log | 1 MiB of log output per run | `host` |
 | Storing too much data | 1 MiB of keys and values per app, in memory or on disk | `host` |
 | Reading another app's storage | The handle is bound to a validated app name, and keys are bytes inside the data file | `host` |
