@@ -75,7 +75,7 @@ pub extern "C" fn run() {
 }
 "#,
     ),
-    (".gitignore", "target/\n*.omni\n.omnirt/\n"),
+    (".gitignore", "target/\n*.omni\n*.key\n.omnirt/\n"),
     (
         "README.md",
         r#"# {name}

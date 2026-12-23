@@ -93,6 +93,7 @@ A `.omni` file is a tar archive. You can list one with `tar tvf app.omni`.
 ```text
 simple_counter-0.1.0.omni
 ├── omnirt-bundle.json
+├── omnirt-signature.json   (optional)
 ├── app.toml
 └── target/wasm32-unknown-unknown/release/simple_counter.wasm
 ```
@@ -107,4 +108,16 @@ It lists every other file, in order, with its size and the BLAKE3 hash of its co
 
 The bundle's **digest** is the BLAKE3 hash of the index. Because the index holds every file's hash, changing any byte of any file changes the digest.
 
-A bundle is refused, before anything in it is used, if the index isn't first or can't be read, a file isn't in the index or is missing from the bundle, a hash doesn't match, a path leaves the bundle (`..`, `/` at the start, `\`), an entry isn't a regular file, the files add up to more than 64 MiB, or `app.toml` is invalid. Unpacking never overwrites existing files.
+A bundle is refused, before anything in it is used, if the index isn't first or can't be read, a file isn't in the index or is missing from the bundle, a hash doesn't match, the signature is invalid, a path leaves the bundle (`..`, `/` at the start, `\`), an entry isn't a regular file, the files add up to more than 64 MiB, or `app.toml` is invalid. Unpacking never overwrites existing files.
+
+## Signing bundles
+
+A bundle may carry an Ed25519 signature in `omnirt-signature.json`, placed right after `omnirt-bundle.json`:
+
+```json
+{"algorithm":"ed25519","public_key":"<64 lowercase hex chars>","signature":"<128 lowercase hex chars>"}
+```
+
+The signature is computed over the 59-byte domain-separated message `"omnirt-bundle-signature-v1\0" || digest`, where `digest` is the 32 raw bytes of the bundle's BLAKE3 digest. Because `omnirt-signature.json` is not listed in `omnirt-bundle.json`, signing a bundle does not change its digest.
+
+`omnirt keygen --output <FILE>` creates a private key (`ed25519-secret:<hex>`) and matching public key (`ed25519:<hex>`). `omnirt sign` attaches a signature to a `.omni` bundle. `omnirt verify` and `omnirt run` always reject a corrupted or mismatched signature; pass `--trusted-key <KEY_OR_FILE>` (repeatable) to require a signature from a known key.
