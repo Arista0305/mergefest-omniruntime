@@ -15,6 +15,7 @@ OmniRuntime is building v0.1: a small runtime that takes an app from source to a
 - [x] The execution context (who a run is for), with test people from `--person` and `--as`
 - [x] Data points with Omniport's names, starting with `person.full_name`
 - [x] Signed bundles (Ed25519)
+- [x] The current time, for apps granted the clockain
 
 ## Easier to use
 
@@ -34,7 +35,6 @@ OmniRuntime is building v0.1: a small runtime that takes an app from source to a
 
 - Network access, limited to hosts the person running the app allows
 - Reading an app's own files
-- A clock
 
 ## Trust
 

@@ -19,5 +19,8 @@ int omnirt_storage_delete(const char *key, unsigned key_len);
 OMNIRT_IMPORT(data_point_get)
 int omnirt_data_point_get(const char *name, unsigned name_len, char *buf, unsigned buf_len);
 
+OMNIRT_IMPORT(clock_now)
+unsigned omnirt_clock_now(void);
+
 #undef OMNIRT_IMPORT
 #endif

@@ -200,6 +200,39 @@ fn an_app_reads_the_test_persons_name_only_when_granted() {
 }
 
 #[test]
+fn an_app_reads_the_time_only_when_granted() {
+    let dir = tempfile::tempdir().unwrap();
+    make_app(
+        dir.path(),
+        "what_time",
+        "clock",
+        "[capabilities]\nclock = true\n",
+    );
+    let seconds = || {
+        let now = std::time::SystemTime::now();
+        now.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+    };
+
+    let before = seconds();
+    let granted = omnirt(
+        dir.path(),
+        &["run", "--quiet", "what_time", "--grant", "clock"],
+    );
+    assert!(granted.status.success(), "{}", stderr(&granted));
+    let time: u64 = stdout(&granted).trim().parse().unwrap();
+    assert!((before..=seconds()).contains(&time), "{time}");
+
+    let refused = omnirt(dir.path(), &["run", "what_time"]);
+    assert_eq!(refused.status.code(), Some(4));
+    assert!(stdout(&refused).is_empty());
+    assert!(
+        stderr(&refused).contains("allow it with --grant clock"),
+        "{}",
+        stderr(&refused)
+    );
+}
+
+#[test]
 fn an_app_that_doesnt_ask_for_a_data_point_is_told_how_to() {
     let dir = tempfile::tempdir().unwrap();
     make_app(dir.path(), "mess_menu", "person-name", "");
