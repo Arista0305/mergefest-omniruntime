@@ -228,6 +228,24 @@ fn new_creates_an_app_with_a_valid_manifest() {
     );
 }
 
+#[test]
+fn new_pins_the_guest_crate_to_this_omnirts_release() {
+    let dir = tempfile::tempdir().unwrap();
+    let created = omnirt(dir.path(), &["new", "my_app"]);
+    assert!(created.status.success(), "{}", stderr(&created));
+
+    let version = stdout(&omnirt(dir.path(), &["--version"]));
+    let version = version.trim().strip_prefix("omnirt ").unwrap();
+    let text = fs::read_to_string(dir.path().join("my_app/Cargo.toml")).unwrap();
+    let cargo: toml::Table = text.parse().unwrap();
+    let guest = &cargo["dependencies"]["omnirt-guest"];
+    assert_eq!(guest["tag"].as_str(), Some(&*format!("v{version}")));
+    assert_eq!(
+        guest["git"].as_str(),
+        Some("https://github.com/IMGIITRoorkee/mergefest-omniruntime")
+    );
+}
+
 const ASKS_FOR_NAME: &str = "[capabilities]\ndata_points = [\"person.full_name\"]\n";
 
 #[test]
