@@ -15,6 +15,7 @@ use omnirt_bundle::{Bundle, PublicKey, SigningKey, parse_trusted_keys};
 use omnirt_host::{ExecutionContext, HostError, Storage};
 use omnirt_manifest::{Capability, Manifest};
 use omnirt_runtime::{App, LimitExceeded, RunError, RunOptions, Runtime};
+use serde_json::json;
 
 mod person;
 mod template;
@@ -96,6 +97,9 @@ enum Command {
         /// Don't print the summary after running.
         #[arg(short, long)]
         quiet: bool,
+        /// Write one JSON result to stdout and send app logs to stderr.
+        #[arg(long)]
+        json: bool,
     },
     /// Check a .omni bundle or an app folder without running it.
     Verify {
@@ -106,18 +110,23 @@ enum Command {
         /// this file. May be passed more than once.
         #[arg(long = "trusted-key", value_name = "KEY_OR_FILE")]
         trusted_keys: Vec<String>,
+        /// Write one JSON result to stdout.
+        #[arg(long)]
+        json: bool,
     },
 }
 
 // Keep these in sync with docs/getting-started.md. Clap also uses 2 for usage errors.
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 enum Failure {
     Other = 1,
     Usage = 2,
     InvalidApp = 3,
-    Denied = 4,
-    Memory = 5,
-    Fuel = 6,
-    Timeout = 7,
+    CapabilityDenied = 4,
+    MemoryLimit = 5,
+    FuelLimit = 6,
+    TimeLimit = 7,
     Crash = 8,
     LogLimit = 9,
     Host = 10,
@@ -125,20 +134,73 @@ enum Failure {
 
 type Result<T> = std::result::Result<T, (Failure, anyhow::Error)>;
 
+fn failure(kind: Failure, err: anyhow::Error, json: bool) -> ExitCode {
+    let code = kind as u8;
+    if json {
+        // Some wrappers already include their source in their Display text.
+        let mut message = err.to_string();
+        for cause in err.chain().skip(1) {
+            let detail = cause.to_string();
+            if !message.ends_with(&detail) {
+                message.push_str(": ");
+                message.push_str(&detail);
+            }
+        }
+        let result = json!({
+            "ok": false,
+            "exit_code": code,
+            "error": kind,
+            "message": message,
+        });
+        println!("{result}");
+    } else {
+        eprintln!("error: {err:#}");
+    }
+    ExitCode::from(code)
+}
+
+// Clap can reject an argument before it gives us a parsed command. Honour --json
+// on those paths too, but never mistake a path after `--` for a flag.
+fn parse_error(err: clap::Error) -> ExitCode {
+    let mut args = std::env::args_os().skip(1);
+    if !matches!(
+        args.next().as_deref().and_then(|s| s.to_str()),
+        Some("run" | "verify")
+    ) || !args
+        .take_while(|arg| arg != "--")
+        .any(|arg| arg == "--json")
+    {
+        err.exit();
+    }
+    if err.exit_code() == 0 {
+        println!("{}", json!({"ok": true, "help": err.to_string()}));
+        return ExitCode::SUCCESS;
+    }
+    // Clap's first line already includes the cause. Keep the help text for the terminal.
+    let rendered = err.to_string();
+    let first = rendered.lines().next().unwrap_or_default();
+    let message = first.strip_prefix("error: ").unwrap_or(first);
+    failure(Failure::Usage, anyhow!("{message}"), true)
+}
+
 fn main() -> ExitCode {
-    let result = match Cli::parse().command {
-        Command::New { name } => new(&name),
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(err) => return parse_error(err),
+    };
+    let (json, result) = match cli.command {
+        Command::New { name } => (false, new(&name)),
         Command::Build {
             app,
             output,
             no_build,
-        } => build(&app, output, no_build),
-        Command::Keygen { output } => keygen(&output),
+        } => (false, build(&app, output, no_build)),
+        Command::Keygen { output } => (false, keygen(&output)),
         Command::Sign {
             bundle,
             key,
             output,
-        } => sign(&bundle, &key, output),
+        } => (false, sign(&bundle, &key, output)),
         Command::Run {
             app,
             grants,
@@ -147,16 +209,21 @@ fn main() -> ExitCode {
             trusted_keys,
             repeat,
             quiet,
-        } => context(person.as_deref(), as_person)
-            .and_then(|context| run(&app, grants, context, &trusted_keys, repeat, quiet)),
-        Command::Verify { app, trusted_keys } => verify(&app, &trusted_keys),
+            json,
+        } => (
+            json,
+            context(person.as_deref(), as_person)
+                .and_then(|context| run(&app, grants, context, &trusted_keys, repeat, quiet, json)),
+        ),
+        Command::Verify {
+            app,
+            trusted_keys,
+            json,
+        } => (json, verify(&app, &trusted_keys, json)),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
-        Err((kind, err)) => {
-            eprintln!("error: {err:#}");
-            ExitCode::from(kind as u8)
-        }
+        Err((kind, err)) => failure(kind, err, json),
     }
 }
 
@@ -398,6 +465,7 @@ fn run(
     trusted_specs: &[String],
     repeat: u32,
     quiet: bool,
+    json: bool,
 ) -> Result<()> {
     let trusted = load_trusted_keys(trusted_specs)?;
     if !trusted.is_empty() && path.is_dir() {
@@ -430,7 +498,13 @@ fn run(
             allowed: allowed.clone(),
             storage: storage.clone(),
             context: context.clone(),
-            log: Arc::new(|line: &str| println!("{line}")),
+            log: Arc::new(move |line: &str| {
+                if json {
+                    eprintln!("{line}");
+                } else {
+                    println!("{line}");
+                }
+            }),
             ..RunOptions::default()
         };
         let report = app.run(options).map_err(|err| run_failure(err, &app))?;
@@ -440,15 +514,35 @@ fn run(
         granted = Some(report.granted);
     }
 
-    if let Some(granted) = granted.filter(|_| !quiet) {
-        let manifest = app.manifest();
+    let manifest = app.manifest();
+    let memory_limit = app.limits().memory_bytes;
+    if json {
+        let granted = granted.unwrap_or_default();
+        let capabilities: Vec<_> = manifest
+            .capabilities
+            .iter()
+            .filter(|&&c| granted.allows(c))
+            .map(|c| c.name())
+            .collect();
+        let result = json!({
+            "ok": true,
+            "name": manifest.name,
+            "version": manifest.version.to_string(),
+            "runs": repeat,
+            "fuel_used": fuel,
+            "elapsed_ms": elapsed.as_millis(),
+            "peak_memory_bytes": peak_memory,
+            "memory_limit_bytes": memory_limit,
+            "granted": capabilities,
+        });
+        println!("{result}");
+    } else if let Some(granted) = granted.filter(|_| !quiet) {
         let person = context
             .person
             .as_ref()
             .map(|p| format!(" Ran as {} (test person).", p.full_name))
             .unwrap_or_default();
         let mib = omnirt_runtime::mib;
-        let memory_limit = app.limits().memory_bytes;
         eprintln!(
             "\n{} {} finished in {} ms, using {fuel} fuel and peak memory {:.1} of {:.0} MiB. Granted: {granted}.{person}",
             manifest.name,
@@ -473,11 +567,11 @@ fn run_failure(err: RunError, app: &App) -> (Failure, anyhow::Error) {
                     capability.how_to_ask()
                 )
             };
-            return (Failure::Denied, anyhow!("{denied}\n{hint}"));
+            return (Failure::CapabilityDenied, anyhow!("{denied}\n{hint}"));
         }
-        RunError::Limit(LimitExceeded::Memory { .. }) => Failure::Memory,
-        RunError::Limit(LimitExceeded::Fuel { .. }) => Failure::Fuel,
-        RunError::Limit(LimitExceeded::Timeout { .. }) => Failure::Timeout,
+        RunError::Limit(LimitExceeded::Memory { .. }) => Failure::MemoryLimit,
+        RunError::Limit(LimitExceeded::Fuel { .. }) => Failure::FuelLimit,
+        RunError::Limit(LimitExceeded::Timeout { .. }) => Failure::TimeLimit,
         RunError::Crashed(_) => Failure::Crash,
         RunError::Host(HostError::LogLimit) => Failure::LogLimit,
         RunError::Host(_) => Failure::Host,
@@ -485,7 +579,7 @@ fn run_failure(err: RunError, app: &App) -> (Failure, anyhow::Error) {
     (kind, err.into())
 }
 
-fn verify(path: &Path, trusted_specs: &[String]) -> Result<()> {
+fn verify(path: &Path, trusted_specs: &[String], json: bool) -> Result<()> {
     let trusted = load_trusted_keys(trusted_specs)?;
     if !trusted.is_empty() && path.is_dir() {
         return Err((
@@ -499,11 +593,22 @@ fn verify(path: &Path, trusted_specs: &[String]) -> Result<()> {
     let (bundle, app) = open(path)?;
     check_trusted_signer(path, &bundle, &trusted)?;
     let manifest = app.manifest();
-    println!("{} {} is ok", manifest.name, manifest.version);
-    println!("Digest {}", bundle.digest());
-    match bundle.signer() {
-        Some(signer) => println!("Signed by {signer}"),
-        None => println!("Unsigned"),
+    if json {
+        let result = json!({
+            "ok": true,
+            "name": manifest.name,
+            "version": manifest.version.to_string(),
+            "digest": bundle.digest().to_string(),
+            "signer": bundle.signer().map(|key| key.to_string()),
+        });
+        println!("{result}");
+    } else {
+        println!("{} {} is ok", manifest.name, manifest.version);
+        println!("Digest {}", bundle.digest());
+        match bundle.signer() {
+            Some(signer) => println!("Signed by {signer}"),
+            None => println!("Unsigned"),
+        }
     }
     Ok(())
 }
