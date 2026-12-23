@@ -105,7 +105,9 @@ omnirt verify --json hello_world-0.1.0.omni
 omnirt run --json --grant storage --repeat 3 >result.json 2>app.log
 ```
 
-A successful verification gives the app name, version and bundle digest.
+A successful verification gives the app name, version, bundle digest and
+`signer` (the signer's public key or `null` for an unsigned bundle).
+Both commands still enforce `--trusted-key` in JSON mode.
 A successful run reports the number of runs, total fuel and elapsed milliseconds,
 and the capabilities actually granted. `peak_memory_bytes` is the largest peak
 across all runs (zero for `--repeat 0`). `memory_limit_bytes` is the configured
@@ -137,8 +139,8 @@ use `echo $?` immediately after the command.
 | --- | --- |
 | 0 | Success, including help and version |
 | 1 | Other failure, such as writing the output file, starting the runtime, or starting a `[build]` command |
-| 2 | Invalid usage, including an invalid app name for `new` or an unreadable or malformed `--person` file |
-| 3 | App or bundle could not be read, validated, built or loaded |
+| 2 | Invalid usage, including an invalid app name for `new`, an unreadable or malformed `--person` file, or an invalid `--trusted-key` or signing key |
+| 3 | App or bundle could not be read, validated, built, verified against `--trusted-key`, or loaded |
 | 4 | Capability denied |
 | 5 | Memory limit exceeded |
 | 6 | Fuel exhausted |

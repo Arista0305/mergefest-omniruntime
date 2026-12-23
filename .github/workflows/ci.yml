@@ -48,6 +48,7 @@ jobs:
           key: ${{ matrix.toolchain }}
           workspaces: |
             .
+            examples/hello-component
             examples/hello-world
             examples/mess-menu
             examples/simple-counter
@@ -71,6 +72,14 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --workspace --no-deps
 
+      - name: Install wasm-tools for the component example
+        run: |
+          archive=wasm-tools-1.264.0-x86_64-linux
+          curl -fsSL "https://github.com/bytecodealliance/wasm-tools/releases/download/v1.264.0/$archive.tar.gz" -o "$RUNNER_TEMP/tools.tar.gz"
+          echo "cd8f0476b2cf39b5ea938b1617cfd26b288323049ba623db111b49da718fd4a1  $RUNNER_TEMP/tools.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/tools.tar.gz" -C "$RUNNER_TEMP" "$archive/wasm-tools"
+          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
+
       - name: Build the examples and run them end to end
         run: |
           cargo build -p omnirt-cli
@@ -79,8 +88,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang lld
           for manifest in examples/*/Cargo.toml; do
+            [ "$manifest" = examples/hello-component/Cargo.toml ] && continue
             cargo build --manifest-path "$manifest" --target wasm32-unknown-unknown --release
           done
+
+          "$omnirt" build examples/hello-component
+          component=examples/hello-component/hello_component-0.1.0.omni
+          "$omnirt" verify "$component"
+          test "$("$omnirt" run --quiet "$component")" = "Hello from a component!"
 
           cd examples/hello-c
           "$omnirt" build

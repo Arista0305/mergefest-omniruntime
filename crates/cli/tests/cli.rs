@@ -131,6 +131,11 @@ fn new_creates_an_app_with_a_valid_manifest() {
     let manifest = omnirt_manifest::Manifest::from_path(dir.path().join("my_app/app.toml"));
     assert_eq!(manifest.unwrap().name, "my_app");
     assert!(dir.path().join("my_app/src/lib.rs").is_file());
+    assert!(
+        fs::read_to_string(dir.path().join("my_app/.gitignore"))
+            .unwrap()
+            .contains("*.key")
+    );
 
     // Omniport app names can't have hyphens.
     let refused = omnirt(dir.path(), &["new", "my-app"]);
@@ -189,6 +194,39 @@ fn an_app_reads_the_test_persons_name_only_when_granted() {
     assert!(stdout(&refused).is_empty());
     assert!(
         stderr(&refused).contains("allow it with --grant person.full_name"),
+        "{}",
+        stderr(&refused)
+    );
+}
+
+#[test]
+fn an_app_reads_the_time_only_when_granted() {
+    let dir = tempfile::tempdir().unwrap();
+    make_app(
+        dir.path(),
+        "what_time",
+        "clock",
+        "[capabilities]\nclock = true\n",
+    );
+    let seconds = || {
+        let now = std::time::SystemTime::now();
+        now.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+    };
+
+    let before = seconds();
+    let granted = omnirt(
+        dir.path(),
+        &["run", "--quiet", "what_time", "--grant", "clock"],
+    );
+    assert!(granted.status.success(), "{}", stderr(&granted));
+    let time: u64 = stdout(&granted).trim().parse().unwrap();
+    assert!((before..=seconds()).contains(&time), "{time}");
+
+    let refused = omnirt(dir.path(), &["run", "what_time"]);
+    assert_eq!(refused.status.code(), Some(4));
+    assert!(stdout(&refused).is_empty());
+    assert!(
+        stderr(&refused).contains("allow it with --grant clock"),
         "{}",
         stderr(&refused)
     );
@@ -361,6 +399,7 @@ fn json_verify_checks_a_bundle_without_running_it() {
     assert!(logs.is_empty());
     assert_eq!(value["name"], "hello");
     assert_eq!(value["version"], "0.1.0");
+    assert_eq!(value.get("signer"), Some(&serde_json::Value::Null));
     let digest = value["digest"].as_str().unwrap();
     assert!(stdout(&built).contains(&format!("Digest {digest}\n")));
 }
@@ -501,5 +540,223 @@ fn run_and_verify_never_run_the_build_command() {
         let ran = omnirt(dir.path(), &["run", "--quiet", target]);
         assert!(ran.status.success(), "{target}: {}", stderr(&ran));
         assert_eq!(stdout(&ran), "Hello from OmniRuntime!\n");
+    }
+}
+
+#[test]
+fn keygen_sign_verify_and_run_with_trusted_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    make_app(dir.path(), "hello_world", "hello", "");
+
+    // keygen requires an explicit --output path so private keys aren't dropped in app folders.
+    let missing_out = omnirt(dir.path(), &["keygen"]);
+    assert_eq!(
+        missing_out.status.code(),
+        Some(2),
+        "{}",
+        stderr(&missing_out)
+    );
+
+    let gen1 = omnirt(dir.path(), &["keygen", "--output", "dev.key"]);
+    assert!(gen1.status.success(), "{}", stderr(&gen1));
+    let dev_pub = fs::read_to_string(dir.path().join("dev.key.pub"))
+        .unwrap()
+        .trim()
+        .to_owned();
+    assert!(stdout(&gen1).contains(&dev_pub));
+
+    let overwrite = omnirt(dir.path(), &["keygen", "--output", "dev.key"]);
+    assert_eq!(overwrite.status.code(), Some(1), "{}", stderr(&overwrite));
+
+    assert!(
+        omnirt(dir.path(), &["keygen", "--output", "other.key"])
+            .status
+            .success()
+    );
+    let other_pub = fs::read_to_string(dir.path().join("other.key.pub"))
+        .unwrap()
+        .trim()
+        .to_owned();
+
+    let built = omnirt(dir.path(), &["build", "hello_world"]);
+    assert!(built.status.success(), "{}", stderr(&built));
+    let unsigned = "hello_world/hello_world-0.1.0.omni";
+    let build_digest = stdout(&built)
+        .lines()
+        .find(|l| l.starts_with("Digest "))
+        .unwrap()
+        .to_owned();
+
+    let v_unsigned = omnirt(dir.path(), &["verify", unsigned]);
+    assert!(v_unsigned.status.success(), "{}", stderr(&v_unsigned));
+    assert!(stdout(&v_unsigned).contains("Unsigned"));
+
+    assert_eq!(
+        omnirt(
+            dir.path(),
+            &["verify", "--trusted-key", "dev.key.pub", unsigned]
+        )
+        .status
+        .code(),
+        Some(3)
+    );
+    assert_eq!(
+        omnirt(
+            dir.path(),
+            &["run", "--quiet", "--trusted-key", "dev.key.pub", unsigned]
+        )
+        .status
+        .code(),
+        Some(3)
+    );
+    assert_eq!(
+        omnirt(
+            dir.path(),
+            &["verify", "--trusted-key", "dev.key.pub", "hello_world"]
+        )
+        .status
+        .code(),
+        Some(3)
+    );
+
+    let signed = omnirt(
+        dir.path(),
+        &[
+            "sign",
+            unsigned,
+            "--key",
+            "dev.key",
+            "--output",
+            "signed.omni",
+        ],
+    );
+    assert!(signed.status.success(), "{}", stderr(&signed));
+    assert!(stdout(&signed).contains(&build_digest));
+    assert!(stdout(&signed).contains(&dev_pub));
+
+    for cmd in ["verify", "run"] {
+        let (value, logs) = json_result(
+            dir.path(),
+            &[cmd, "--json", "--trusted-key", "dev.key.pub", "signed.omni"],
+            0,
+        );
+        if cmd == "verify" {
+            assert_eq!(value["signer"], dev_pub);
+            assert!(logs.is_empty());
+        } else {
+            assert_eq!(logs, "Hello from OmniRuntime!\n");
+        }
+
+        let (refused, _) = json_result(
+            dir.path(),
+            &[
+                cmd,
+                "--json",
+                "--trusted-key",
+                "other.key.pub",
+                "signed.omni",
+            ],
+            3,
+        );
+        assert_eq!(refused["error"], "invalid_app");
+    }
+
+    for args in [
+        vec!["verify", "--trusted-key", "dev.key.pub", "signed.omni"],
+        vec!["verify", "--trusted-key", &dev_pub, "signed.omni"],
+        vec![
+            "verify",
+            "--trusted-key",
+            "other.key.pub",
+            "--trusted-key",
+            "dev.key.pub",
+            "signed.omni",
+        ],
+    ] {
+        let out = omnirt(dir.path(), &args);
+        assert!(out.status.success(), "{args:?}: {}", stderr(&out));
+        assert!(stdout(&out).contains(&format!("Signed by {dev_pub}")));
+    }
+
+    fs::write(
+        dir.path().join("trusted.txt"),
+        format!("# Keys\n{other_pub}\n{dev_pub}\n"),
+    )
+    .unwrap();
+    let ran = omnirt(
+        dir.path(),
+        &[
+            "run",
+            "--quiet",
+            "--trusted-key",
+            "trusted.txt",
+            "signed.omni",
+        ],
+    );
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(stdout(&ran), "Hello from OmniRuntime!\n");
+
+    let untrusted = omnirt(
+        dir.path(),
+        &["run", "--trusted-key", "other.key.pub", "signed.omni"],
+    );
+    assert_eq!(untrusted.status.code(), Some(3));
+    assert!(stderr(&untrusted).contains(&dev_pub));
+
+    let secret_as_trusted = omnirt(
+        dir.path(),
+        &["verify", "--trusted-key", "dev.key", "signed.omni"],
+    );
+    assert_eq!(secret_as_trusted.status.code(), Some(2));
+    assert!(stderr(&secret_as_trusted).contains("private key"));
+}
+
+#[test]
+fn tampered_signed_bundle_is_refused_even_without_trusted_key() {
+    let dir = tempfile::tempdir().unwrap();
+    make_app(dir.path(), "hello_world", "hello", "");
+    assert!(
+        omnirt(dir.path(), &["keygen", "--output", "dev.key"])
+            .status
+            .success()
+    );
+    assert!(
+        omnirt(dir.path(), &["build", "hello_world"])
+            .status
+            .success()
+    );
+    assert!(
+        omnirt(
+            dir.path(),
+            &[
+                "sign",
+                "hello_world/hello_world-0.1.0.omni",
+                "--key",
+                "dev.key"
+            ]
+        )
+        .status
+        .success()
+    );
+
+    let bundle_path = dir.path().join("hello_world/hello_world-0.1.0.omni");
+    let mut bytes = fs::read(&bundle_path).unwrap();
+    let needle = b"\"signature\":\"";
+    let pos = bytes
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .unwrap()
+        + needle.len();
+    bytes[pos] = if bytes[pos] == b'0' { b'1' } else { b'0' };
+    fs::write(&bundle_path, bytes).unwrap();
+
+    for cmd in ["verify", "run"] {
+        let out = omnirt(dir.path(), &[cmd, "hello_world/hello_world-0.1.0.omni"]);
+        assert_eq!(out.status.code(), Some(3), "{cmd}: {}", stderr(&out));
+        assert!(
+            stderr(&out).contains("invalid bundle signature"),
+            "{cmd}: {}",
+            stderr(&out)
+        );
     }
 }

@@ -31,6 +31,7 @@ timeout_ms = 3000
 
 [capabilities]
 storage = false
+clock = false
 # Data points about the person using the app, by their Omniport names.
 # For example: data_points = ["person.full_name"]
 data_points = []
@@ -70,7 +71,7 @@ pub extern "C" fn run() {
 }
 "#,
     ),
-    (".gitignore", "target/\n*.omni\n.omnirt/\n"),
+    (".gitignore", "target/\n*.omni\n*.key\n.omnirt/\n"),
     (
         "README.md",
         r#"# {name}
