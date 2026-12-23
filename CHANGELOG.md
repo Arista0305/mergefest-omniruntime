@@ -4,9 +4,9 @@
 
 - Apps with the `storage` capability can now delete keys with `omnirt.storage_delete` or the Rust wrapper `omnirt_guest::storage::delete`.
 - `limits.storage_kb` in `app.toml` sets how much an app may store, from 1 KiB to 64 MiB. The default is still 1 MiB.
+- `omnirt new` pins `omnirt-guest` to the release that matches the installed `omnirt`, so new apps no longer follow the default branch.
 
 ## 0.1.0 (2026-12-20), early preview
-
 The first version: one app, end to end.
 
 - `app.toml`, manifest version 1.
