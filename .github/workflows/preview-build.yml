@@ -34,9 +34,18 @@ jobs:
           save-if: false
           workspaces: |
             .
+            examples/hello-component
             examples/hello-world
             examples/mess-menu
             examples/simple-counter
+
+      - name: Install wasm-tools for the component example
+        run: |
+          archive=wasm-tools-1.264.0-x86_64-linux
+          curl -fsSL "https://github.com/bytecodealliance/wasm-tools/releases/download/v1.264.0/$archive.tar.gz" -o "$RUNNER_TEMP/tools.tar.gz"
+          echo "cd8f0476b2cf39b5ea938b1617cfd26b288323049ba623db111b49da718fd4a1  $RUNNER_TEMP/tools.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/tools.tar.gz" -C "$RUNNER_TEMP" "$archive/wasm-tools"
+          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
 
       - name: Build omnirt and the example bundles
         run: |
@@ -46,6 +55,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang lld
           for manifest in examples/*/Cargo.toml; do
+            [ "$manifest" = examples/hello-component/Cargo.toml ] && continue
             cargo build --manifest-path "$manifest" --target wasm32-unknown-unknown --release
           done
           for app in examples/*/; do

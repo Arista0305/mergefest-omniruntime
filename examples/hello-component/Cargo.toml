@@ -1,0 +1,18 @@
+[package]
+name = "hello_component"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "=0.64.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+
+# Built on its own for wasm32-unknown-unknown, not as part of the main workspace.
+[workspace]

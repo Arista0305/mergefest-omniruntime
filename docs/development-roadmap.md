@@ -55,7 +55,7 @@ Done once OmniRuntime is connected to Omniport, not before.
 
 These need a proposal before any code:
 
-- Moving the host functions to WIT and the Component Model
+- Evaluate the [Component Model prototype](component-model.md) across languages and compare build times and bundle sizes
 - An HTTP server that runs an app per request
 
 ## Not planned
