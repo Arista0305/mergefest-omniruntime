@@ -52,7 +52,7 @@ mod tests {
         let requested = [Capability::Storage, Capability::PersonFullName].into();
         let mut host = HostState::new(
             Grants::new(&requested, &Default::default()),
-            Some(Storage::new().for_app("sample")),
+            Some(Storage::new().for_app("sample", 1024)),
             Default::default(),
             Arc::new(|_| {}),
             Arc::new(std::time::SystemTime::now),
@@ -77,7 +77,7 @@ mod tests {
             Err(storage::StorageError::InvalidKey)
         ));
         assert!(matches!(
-            storage::Host::set(&mut host, vec![1], vec![0; crate::storage::MAX_APP_BYTES]).unwrap(),
+            storage::Host::set(&mut host, vec![1], vec![0; 1024]).unwrap(),
             Err(storage::StorageError::QuotaExceeded)
         ));
         storage::Host::set(&mut host, vec![255], vec![0, 255])

@@ -37,6 +37,8 @@ pub const MANIFEST_VERSION: u32 = 1;
 pub const MAX_MEMORY_MB: u32 = 4096;
 /// The largest `limits.timeout_ms`: ten minutes.
 pub const MAX_TIMEOUT_MS: u64 = 600_000;
+/// The largest `limits.storage_kb`: 64 MiB. Storage is kept in the host's memory.
+pub const MAX_STORAGE_KB: u32 = 65_536;
 
 /// Something an app can ask to be allowed to do, beyond computing and logging.
 ///
@@ -174,6 +176,8 @@ pub struct Limits {
     /// The most fuel one run may use. Fuel is roughly the number of WebAssembly
     /// instructions run.
     pub fuel: u64,
+    /// The most the app may store, in KiB of keys and values together.
+    pub storage_kb: u32,
 }
 
 impl Default for Limits {
@@ -182,6 +186,7 @@ impl Default for Limits {
             memory_mb: 64,
             timeout_ms: 3_000,
             fuel: 1_000_000_000,
+            storage_kb: 1_024,
         }
     }
 }
@@ -358,6 +363,12 @@ impl FromStr for Manifest {
         }
         if limits.fuel == 0 {
             problems.push(Problem::new("limits.fuel", "must be at least 1"));
+        }
+        if limits.storage_kb == 0 || limits.storage_kb > MAX_STORAGE_KB {
+            problems.push(Problem::new(
+                "limits.storage_kb",
+                format!("must be from 1 to {MAX_STORAGE_KB}"),
+            ));
         }
 
         let mut capabilities = BTreeSet::new();
@@ -560,6 +571,16 @@ entry = "hello.wasm"
                 "[execution]",
                 "[limits]\nmemory_mb = 0\n[execution]",
                 "limits.memory_mb",
+            ),
+            (
+                "[execution]",
+                "[limits]\nstorage_kb = 0\n[execution]",
+                "limits.storage_kb",
+            ),
+            (
+                "[execution]",
+                "[limits]\nstorage_kb = 65537\n[execution]",
+                "limits.storage_kb",
             ),
         ];
         for (from, to, field) in cases {

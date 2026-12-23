@@ -27,7 +27,7 @@ the network, randomness, the environment or processes.
 | Using all the memory | One memory per module. All modules in a component share one `memory_mb` budget | `runtime` |
 | Endless loops | One fuel budget and epoch deadline per store, including component instantiation | `runtime` |
 | Flooding the log | 1 MiB of log output per run | `host` |
-| Filling the host's memory with storage | 1 MiB of storage per app | `host` |
+| Filling the host's memory with storage | `storage_kb` per app: 1 MiB by default, 64 MiB at most | `host` |
 | Reading another app's storage | An app's storage handle can't name another app | `host` |
 | Leaving something behind for the next run | A new instance every run | `runtime` |
 | A changed bundle | A BLAKE3 hash of every file, checked before use | `bundle` |
