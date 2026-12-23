@@ -19,7 +19,7 @@ v0.1 proves the whole path works: write an app, describe it, bundle it, check it
 
 ## Try it
 
-You need Rust 1.97 or newer. The repo includes a `rust-toolchain.toml` pinning `1.97`; if your toolchain is older or you aren't using `rustup`, run `rustup update` (or `rustup toolchain install 1.97`) first. 
+You need Rust 1.97 or newer. If your toolchain is older, run `rustup update` first. 
 
 ```sh
 git clone https://github.com/IMGIITRoorkee/mergefest-omniruntime.git

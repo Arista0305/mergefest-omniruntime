@@ -61,13 +61,6 @@ strip = true
 "#,
     ),
     (
-        "rust-toolchain.toml",
-        r#"[toolchain]
-channel = "1.97"
-targets = ["wasm32-unknown-unknown"]
-"#,
-    ),
-    (
         "src/lib.rs",
         r#"//! {name}: an OmniRuntime app.
 

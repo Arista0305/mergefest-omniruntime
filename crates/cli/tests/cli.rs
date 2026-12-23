@@ -128,8 +128,6 @@ fn new_creates_an_app_with_a_valid_manifest() {
     let created = omnirt(dir.path(), &["new", "my_app"]);
     assert!(created.status.success(), "{}", stderr(&created));
 
-    let toolchain = fs::read_to_string(dir.path().join("my_app/rust-toolchain.toml")).unwrap();
-    assert!(toolchain.contains("channel = \"1.97\""), "{toolchain}");
     let cargo_toml = fs::read_to_string(dir.path().join("my_app/Cargo.toml")).unwrap();
     assert!(
         cargo_toml.contains("rust-version = \"1.97\""),
