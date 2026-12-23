@@ -8,6 +8,13 @@ interface storage {
     enum storage-error { invalid-key, quota-exceeded }
     get: func(key: list<u8>) -> option<list<u8>>;
     set: func(key: list<u8>, value: list<u8>) -> result<_, storage-error>;
+    /// Returns whether the key existed.
+    delete: func(key: list<u8>) -> result<bool, storage-error>;
+}
+
+interface clock {
+    /// Whole seconds since 1970-01-01 00:00 UTC. Every call in one run returns the same time.
+    now: func() -> u64;
 }
 
 interface data-points {
@@ -17,6 +24,7 @@ interface data-points {
 world guest {
     import logging;
     import storage;
+    import clock;
     import data-points;
     export run: func();
 }

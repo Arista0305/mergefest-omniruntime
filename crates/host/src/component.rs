@@ -7,7 +7,7 @@ wasmtime::component::bindgen!({
     imports: { default: trappable },
 });
 
-use omnirt::app::{data_points, logging, storage};
+use omnirt::app::{clock, data_points, logging, storage};
 
 impl logging::Host for HostState {
     fn log(&mut self, message: String) -> wasmtime::Result<()> {
@@ -27,10 +27,26 @@ impl storage::Host for HostState {
     ) -> wasmtime::Result<Result<(), storage::StorageError>> {
         Ok(app_storage(self, "omnirt.storage_set")?
             .set(&key, &value)
-            .map_err(|err| match err {
-                StorageError::InvalidKey => storage::StorageError::InvalidKey,
-                StorageError::QuotaExceeded => storage::StorageError::QuotaExceeded,
-            }))
+            .map_err(storage_error))
+    }
+
+    fn delete(&mut self, key: Vec<u8>) -> wasmtime::Result<Result<bool, storage::StorageError>> {
+        Ok(app_storage(self, "omnirt.storage_delete")?
+            .delete(&key)
+            .map_err(storage_error))
+    }
+}
+
+fn storage_error(error: StorageError) -> storage::StorageError {
+    match error {
+        StorageError::InvalidKey => storage::StorageError::InvalidKey,
+        StorageError::QuotaExceeded => storage::StorageError::QuotaExceeded,
+    }
+}
+
+impl clock::Host for HostState {
+    fn now(&mut self) -> wasmtime::Result<u64> {
+        self.read_clock()
     }
 }
 
@@ -86,6 +102,15 @@ mod tests {
         assert_eq!(
             storage::Host::get(&mut host, vec![255]).unwrap(),
             Some(vec![0, 255])
+        );
+        assert!(matches!(
+            storage::Host::delete(&mut host, vec![]).unwrap(),
+            Err(storage::StorageError::InvalidKey)
+        ));
+        assert!(
+            storage::Host::delete(&mut host, vec![255])
+                .unwrap()
+                .unwrap()
         );
         logging::Host::log(&mut host, "a".repeat(MAX_LOG_BYTES)).unwrap();
         assert!(matches!(

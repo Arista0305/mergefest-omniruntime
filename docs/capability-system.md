@@ -39,7 +39,7 @@ If you trust this app, allow it with --grant storage
 
 ## The clock
 
-An app granted `clock` can ask for the current time with `clock_now`, for example to stop taking answers after a deadline. In Rust, that's `omnirt_guest::clock::unix_seconds()`.
+An app granted `clock` can ask for the current time with `clock_now`, for example to stop taking answers after a deadline. In Rust, that's `omnirt_guest::clock::unix_seconds()`. A component calls `now` in the `omnirt:app/clock` interface.
 
 - **Which time:** the host's date and time, as seconds since 1970-01-01 00:00 UTC. There is no time zone; an app that shows a local time has to add the offset itself (19,800 seconds for India).
 - **How precise:** whole seconds, which is enough for a deadline.

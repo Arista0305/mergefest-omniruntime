@@ -20,6 +20,14 @@ pub(super) fn load(
                     });
                 }
             }
+            "omnirt:app/clock@0.1.0" => {
+                if !manifest.capabilities.contains(&Capability::Clock) {
+                    return Err(LoadError::MissingCapability {
+                        name: "omnirt:app/clock",
+                        capability: Capability::Clock,
+                    });
+                }
+            }
             "omnirt:app/data-points@0.1.0" => {
                 if !manifest.capabilities.iter().any(|c| c.is_data_point()) {
                     return Err(LoadError::MissingDataPoints);

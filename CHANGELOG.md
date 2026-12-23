@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Apps with the `storage` capability can now delete keys with `omnirt.storage_delete` or the Rust wrapper `omnirt_guest::storage::delete`.
+- Components can now delete storage keys, and read the time if they have the `clock` capability.
 
 ## 0.1.0 (2026-12-20), early preview
 
