@@ -90,7 +90,7 @@ omnirt run
 | --- | --- |
 | `omnirt new <name>` | Creates a new Rust app |
 | `omnirt build [folder]` | Checks an app and packs it into `<name>-<version>.omni` |
-| `omnirt run [bundle or folder]` | Runs an app. `--grant storage` allows storage, `--grant person.full_name` allows a data point, `--person person.toml` or `--as student` runs it as a test person, `--repeat 3` runs it three times |
+| `omnirt run [bundle or folder]` | Runs an app. `--grant storage` allows storage, `--grant clock` lets it read the time, `--grant person.full_name` allows a data point, `--person person.toml` or `--as student` runs it as a test person, `--repeat 3` runs it three times |
 | `omnirt verify [bundle or folder]` | Checks a bundle or app without running it |
 
 [docs/getting-started.md](docs/getting-started.md) walks through writing your own app.
@@ -108,7 +108,7 @@ flowchart LR
         build["build<br/>check and pack<br/>into .omni"]
         run["run<br/>verify BLAKE3 hashes<br/>Wasmtime sandbox<br/>memory, fuel, time limits"]
         check{"Capability<br/>granted?"}
-        host["Host functions<br/>log, storage,<br/>data_point_get"]
+        host["Host functions<br/>log, storage,<br/>data_point_get, clock_now"]
     end
 
     store[("Storage<br/>per app")]

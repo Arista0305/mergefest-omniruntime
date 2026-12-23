@@ -32,7 +32,7 @@ impl ExecutionContext {
         let person = self.person.as_ref()?;
         match data_point {
             Capability::PersonFullName => Some(&person.full_name),
-            Capability::Storage => None,
+            Capability::Storage | Capability::Clock => None,
         }
     }
 }

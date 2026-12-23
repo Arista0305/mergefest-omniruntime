@@ -256,6 +256,7 @@ fn run(
             storage: storage.clone(),
             context: context.clone(),
             log: Arc::new(|line: &str| println!("{line}")),
+            ..RunOptions::default()
         };
         let report = app.run(options).map_err(|err| run_failure(err, &app))?;
         fuel += report.fuel_used;
