@@ -22,7 +22,9 @@ omnirt run
 
 It prints `Hello from greeter!`, then a summary of the run: how long it took, how much fuel it used, its peak memory against `memory_mb`, and what it was allowed to do. `--quiet` leaves the summary out.
 
-The app is `src/lib.rs`, and `app.toml` describes it.
+The app is `src/lib.rs`, and `app.toml` describes it. Its `Cargo.toml` uses the `omnirt-guest` release with the same version as your `omnirt`, for example `tag = "v0.1.0"`, so later commits to OmniRuntime don't change your app. After you install a newer `omnirt`, change the tag to match its `omnirt --version`.
+
+If you installed `omnirt` from a clone, it can have features that aren't in a release yet. To use them in an app, replace the `git` and `tag` with a path to your clone: `omnirt-guest = { path = "../mergefest-omniruntime/crates/guest" }`.
 
 ## 3. Bundle it
 
