@@ -7,6 +7,7 @@
 - `omnirt new` pins `omnirt-guest` to the release that matches the installed `omnirt`, so new apps no longer follow the default branch.
 
 ## 0.1.0 (2026-12-20), early preview
+
 The first version: one app, end to end.
 
 - `app.toml`, manifest version 1.
