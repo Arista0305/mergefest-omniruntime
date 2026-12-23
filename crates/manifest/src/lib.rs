@@ -16,6 +16,7 @@
 //!
 //! [capabilities]
 //! storage = false
+//! clock = false
 //! data_points = ["person.full_name"]
 //! ```
 //!
@@ -49,19 +50,26 @@ pub const MAX_TIMEOUT_MS: u64 = 600_000;
 pub enum Capability {
     /// Read and write the app's own key-value storage.
     Storage,
+    /// Read the current date and time.
+    Clock,
     /// Read the full name of the person using the app (data point `person.full_name`).
     PersonFullName,
 }
 
 impl Capability {
     /// Every capability.
-    pub const ALL: &'static [Capability] = &[Capability::Storage, Capability::PersonFullName];
+    pub const ALL: &'static [Capability] = &[
+        Capability::Storage,
+        Capability::Clock,
+        Capability::PersonFullName,
+    ];
 
     /// The name used in `app.toml`, on the command line and in messages. For a data point,
     /// it is Omniport's name for it.
     pub fn name(self) -> &'static str {
         match self {
             Capability::Storage => "storage",
+            Capability::Clock => "clock",
             Capability::PersonFullName => "person.full_name",
         }
     }
@@ -69,7 +77,7 @@ impl Capability {
     /// Whether this capability is a data point about the person using the app.
     pub fn is_data_point(self) -> bool {
         match self {
-            Capability::Storage => false,
+            Capability::Storage | Capability::Clock => false,
             Capability::PersonFullName => true,
         }
     }
@@ -283,6 +291,8 @@ struct RawCapabilities {
     #[serde(default)]
     storage: bool,
     #[serde(default)]
+    clock: bool,
+    #[serde(default)]
     data_points: Vec<String>,
 }
 
@@ -353,6 +363,9 @@ impl FromStr for Manifest {
         let mut capabilities = BTreeSet::new();
         if raw.capabilities.storage {
             capabilities.insert(Capability::Storage);
+        }
+        if raw.capabilities.clock {
+            capabilities.insert(Capability::Clock);
         }
         for name in &raw.capabilities.data_points {
             if let Some(data_point) = Capability::data_point(name) {
@@ -436,6 +449,16 @@ version = "0.1.0"
 [execution]
 entry = "hello.wasm"
 "#;
+
+    #[test]
+    fn an_app_asks_for_the_clock_by_name() {
+        let with = |value| format!("{MINIMAL}\n[capabilities]\nclock = {value}\n").parse();
+        let asks: Manifest = with(true).unwrap();
+        assert_eq!(asks.capabilities, BTreeSet::from([Capability::Clock]));
+        let doesnt: Manifest = with(false).unwrap();
+        assert!(doesnt.capabilities.is_empty());
+        assert_eq!("clock".parse(), Ok(Capability::Clock));
+    }
 
     #[test]
     fn reads_a_manifest_and_fills_in_defaults() {

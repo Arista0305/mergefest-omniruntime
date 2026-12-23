@@ -38,6 +38,7 @@ fuel = 50_000_000
 
 [capabilities]
 storage = true
+clock = false
 data_points = []
 ```
 
@@ -53,6 +54,7 @@ data_points = []
 | `limits.timeout_ms` | no | 1 to 600000 | 3000 |
 | `limits.fuel` | no | 1 or more | 1,000,000,000 |
 | `capabilities.storage` | no | `true` or `false` | `false` |
+| `capabilities.clock` | no | `true` or `false` | `false` |
 | `capabilities.data_points` | no | data points by their Omniport names. Only `"person.full_name"` so far | `[]` |
 
 Unknown keys are errors, so a typo is reported instead of ignored. The name is also the name of the app's storage.
@@ -78,6 +80,7 @@ All come from the import module `omnirt`. Every parameter and result is an `i32`
 | `storage_set(key_ptr, key_len, value_ptr, value_len) -> i32` | storage | Sets the key. Returns `0`, `-2` if the app would be storing more than 1 MiB, or `-3` if the key is empty or longer than 256 bytes. |
 | `storage_delete(key_ptr, key_len) -> i32` | storage | Deletes a key in this app's storage. Returns `1` if it existed, `0` if it was missing, or `-3` if the key is empty or longer than 256 bytes. |
 | `data_point_get(name_ptr, name_len, buf_ptr, buf_len) -> i32` | the data point named, such as `person.full_name` | Reads a data point about the person using the app. Returns `-1` if the run has no person or they have no value for it. Otherwise returns the value's length, and copies the UTF-8 value into the buffer if it fits, as `storage_get` does. |
+| `clock_now() -> i32` | clock | Returns the current time in whole seconds since 1970-01-01 00:00 UTC. Read the result as unsigned: it lasts until 2106. Every call in one run returns the same time. |
 
 These stop the app instead of returning a code: a pointer outside its memory, log text that isn't UTF-8, logging too much, calling a function without the capability it needs, or asking `data_point_get` for a data point omnirt doesn't support. See [capability-system.md](capability-system.md).
 
