@@ -874,6 +874,7 @@ dependencies = [
  "omnirt-manifest",
  "omnirt-runtime",
  "serde",
+ "serde_json",
  "tempfile",
  "toml",
  "wat",
