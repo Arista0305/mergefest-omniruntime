@@ -46,7 +46,7 @@ impl Storage {
     }
 }
 
-/// Why a write was refused.
+/// Why a storage change was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum StorageError {
     /// The key is empty or longer than [`MAX_KEY_BYTES`].
@@ -64,6 +64,13 @@ pub struct AppStorage {
     app: String,
 }
 
+fn check_key(key: &[u8]) -> Result<(), StorageError> {
+    if key.is_empty() || key.len() > MAX_KEY_BYTES {
+        return Err(StorageError::InvalidKey);
+    }
+    Ok(())
+}
+
 impl AppStorage {
     /// The value of `key`, if it is set.
     pub fn get(&self, key: &[u8]) -> Option<Vec<u8>> {
@@ -72,9 +79,7 @@ impl AppStorage {
 
     /// Sets `key` to `value`.
     pub fn set(&self, key: &[u8], value: &[u8]) -> Result<(), StorageError> {
-        if key.is_empty() || key.len() > MAX_KEY_BYTES {
-            return Err(StorageError::InvalidKey);
-        }
+        check_key(key)?;
         let mut apps = self.storage.lock();
         let entries = apps.entry(self.app.clone()).or_default();
         let used: usize = entries
@@ -87,5 +92,33 @@ impl AppStorage {
         }
         entries.insert(key.to_vec(), value.to_vec());
         Ok(())
+    }
+
+    /// Removes `key` and returns whether it existed. The next write measures
+    /// quota from the remaining entries.
+    pub fn delete(&self, key: &[u8]) -> Result<bool, StorageError> {
+        check_key(key)?;
+        let mut apps = self.storage.lock();
+        Ok(apps
+            .get_mut(&self.app)
+            .is_some_and(|entries| entries.remove(key).is_some()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn delete_frees_the_key_and_value_quota() {
+        let store = Storage::new().for_app("notes");
+        let key = [0xff; MAX_KEY_BYTES];
+        let value = vec![0; MAX_APP_BYTES - key.len()];
+        store.set(&key, &value).unwrap();
+        assert_eq!(store.set(b"x", b""), Err(StorageError::QuotaExceeded));
+
+        assert_eq!(store.delete(&key), Ok(true));
+        assert_eq!(store.delete(&key), Ok(false));
+        store.set(&[0; MAX_KEY_BYTES], &value).unwrap();
     }
 }
