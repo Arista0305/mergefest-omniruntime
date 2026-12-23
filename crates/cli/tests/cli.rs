@@ -337,28 +337,133 @@ fn invalid_input_and_output_failures_have_different_codes() {
 #[test]
 fn run_distinguishes_limits_crashes_and_host_errors() {
     let dir = tempfile::tempdir().unwrap();
-    for (name, fixture, limits, code) in [
-        ("memory", "memory-hog", "memory_mb = 1", 5),
-        ("fuel", "spin", "fuel = 1000", 6),
+    for (name, fixture, limits, code, kind) in [
+        ("memory", "memory-hog", "memory_mb = 1", 5, "memory_limit"),
+        ("fuel", "spin", "fuel = 1000", 6, "fuel_limit"),
         (
             "timeout",
             "spin",
             "timeout_ms = 10\nfuel = 9000000000000",
             7,
+            "time_limit",
         ),
-        ("crash", "crash", "", 8),
-        ("log_limit", "log-limit", "", 9),
-        (
-            "host",
-            "person-email",
-            "[capabilities]\ndata_points = [\"person.full_name\"]\n",
-            10,
-        ),
+        ("crash", "crash", "", 8, "crash"),
+        ("log_limit", "log-limit", "", 9, "log_limit"),
+        ("host", "person-email", ASKS_FOR_NAME, 10, "host"),
     ] {
         make_app(dir.path(), name, fixture, &format!("[limits]\n{limits}"));
         let ran = omnirt(dir.path(), &["run", name]);
         assert_eq!(ran.status.code(), Some(code), "{name}: {}", stderr(&ran));
+        let (value, _) = json_result(dir.path(), &["run", "--json", name], code);
+        assert_eq!(value["error"], kind);
     }
+}
+
+/// Parse the entire stream so extra lines or a second JSON object fail the test.
+fn json_result(dir: &Path, args: &[&str], code: i32) -> (serde_json::Value, String) {
+    let output = omnirt(dir, args);
+    assert_eq!(
+        output.status.code(),
+        Some(code),
+        "{args:?}: {}",
+        stderr(&output)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|e| panic!("{args:?}: {e}, stdout: {}", stdout(&output)));
+    assert_eq!(value["ok"], code == 0);
+    if code != 0 {
+        assert_eq!(value["exit_code"], code);
+        assert!(!value["message"].as_str().unwrap().is_empty());
+    }
+    (value, stderr(&output))
+}
+
+#[test]
+fn json_run_reports_all_repeats_once_and_logs_to_stderr() {
+    let dir = tempfile::tempdir().unwrap();
+    make_app(
+        dir.path(),
+        "counter",
+        "counter",
+        "[capabilities]\nstorage = true\n",
+    );
+    let (value, logs) = json_result(
+        dir.path(),
+        &[
+            "run", "counter", "--grant", "storage", "--repeat", "2", "--json",
+        ],
+        0,
+    );
+    assert_eq!(logs, "count: 1\ncount: 2\n");
+    assert_eq!(value["name"], "counter");
+    assert_eq!(value["version"], "0.1.0");
+    assert_eq!(value["runs"], 2);
+    assert_eq!(value["granted"], serde_json::json!(["storage"]));
+    assert!(value["fuel_used"].as_u64().unwrap() > 0);
+    assert!(value["elapsed_ms"].is_u64());
+}
+
+#[test]
+fn json_verify_checks_a_bundle_without_running_it() {
+    let dir = tempfile::tempdir().unwrap();
+    make_app(dir.path(), "hello", "hello", "");
+    let built = omnirt(dir.path(), &["build", "hello"]);
+    assert!(built.status.success());
+    let (value, logs) = json_result(
+        dir.path(),
+        &["verify", "--json", "hello/hello-0.1.0.omni"],
+        0,
+    );
+    assert!(logs.is_empty());
+    assert_eq!(value["name"], "hello");
+    assert_eq!(value["version"], "0.1.0");
+    assert_eq!(value.get("signer"), Some(&serde_json::Value::Null));
+    let digest = value["digest"].as_str().unwrap();
+    assert!(stdout(&built).contains(&format!("Digest {digest}\n")));
+}
+
+#[test]
+fn json_errors_keep_the_plain_exit_codes() {
+    let dir = tempfile::tempdir().unwrap();
+    make_app(
+        dir.path(),
+        "counter",
+        "counter",
+        "[capabilities]\nstorage = true\n",
+    );
+    for (args, kind) in [
+        (&["run", "counter"][..], "capability_denied"),
+        (&["verify", "missing.omni"], "invalid_app"),
+        (&["run", "--person", "missing.toml"], "usage"),
+        (&["run", "--grant", "unknown"], "usage"),
+        (&["verify", "--bad-option"], "usage"),
+    ] {
+        let code = omnirt(dir.path(), args).status.code().unwrap();
+        assert_ne!(code, 0);
+        let (value, _) = json_result(dir.path(), &[args, &["--json"]].concat(), code);
+        assert_eq!(value["error"], kind);
+    }
+}
+
+#[test]
+fn json_handles_help_quiet_and_zero_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    make_app(dir.path(), "hello", "hello", "");
+    let (help, _) = json_result(dir.path(), &["verify", "--json", "--help"], 0);
+    assert!(help["help"].as_str().unwrap().contains("Usage:"));
+    let (value, logs) = json_result(
+        dir.path(),
+        &["run", "--quiet", "--json", "--repeat", "0", "hello"],
+        0,
+    );
+    assert_eq!(value["runs"], 0);
+    assert_eq!(value["granted"], serde_json::json!([]));
+    assert!(logs.is_empty());
+
+    // A literal path named --json must not turn an ordinary error into JSON.
+    let plain = omnirt(dir.path(), &["verify", "--bad-option", "--", "--json"]);
+    assert_eq!(plain.status.code(), Some(2));
+    assert!(plain.stdout.is_empty());
 }
 
 #[test]
@@ -546,6 +651,33 @@ fn keygen_sign_verify_and_run_with_trusted_keys() {
     assert!(signed.status.success(), "{}", stderr(&signed));
     assert!(stdout(&signed).contains(&build_digest));
     assert!(stdout(&signed).contains(&dev_pub));
+
+    for cmd in ["verify", "run"] {
+        let (value, logs) = json_result(
+            dir.path(),
+            &[cmd, "--json", "--trusted-key", "dev.key.pub", "signed.omni"],
+            0,
+        );
+        if cmd == "verify" {
+            assert_eq!(value["signer"], dev_pub);
+            assert!(logs.is_empty());
+        } else {
+            assert_eq!(logs, "Hello from OmniRuntime!\n");
+        }
+
+        let (refused, _) = json_result(
+            dir.path(),
+            &[
+                cmd,
+                "--json",
+                "--trusted-key",
+                "other.key.pub",
+                "signed.omni",
+            ],
+            3,
+        );
+        assert_eq!(refused["error"], "invalid_app");
+    }
 
     for args in [
         vec!["verify", "--trusted-key", "dev.key.pub", "signed.omni"],

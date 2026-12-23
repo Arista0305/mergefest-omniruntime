@@ -1,0 +1,11 @@
+manifest_version = 1
+
+[app]
+name = "hello_component"
+version = "0.1.0"
+
+[build]
+command = ["sh", "build.sh"]
+
+[execution]
+entry = "target/hello.component.wasm"

@@ -70,15 +70,16 @@ pub(crate) fn engine() -> wasmtime::Result<Engine> {
     let mut config = Config::new();
     config.consume_fuel(true);
     config.epoch_interruption(true);
-    // `memory_mb` is checked for each memory as it grows, so it only limits the whole app
-    // if there is just one.
+    config.wasm_component_model(true);
     config.wasm_multi_memory(false);
     Engine::new(&config)
 }
 
 /// Stops an app that grows its memory past the limit. It stops the app instead of just
 /// refusing to grow, so the host can say why the app stopped.
+#[derive(Default)]
 pub(crate) struct MemoryLimiter {
+    pub(crate) pending: usize,
     pub(crate) limit: usize,
     /// The most memory the app has had, in bytes.
     pub(crate) peak: usize,
@@ -86,26 +87,39 @@ pub(crate) struct MemoryLimiter {
 
 impl MemoryLimiter {
     pub(crate) fn new(limit: usize) -> Self {
-        Self { limit, peak: 0 }
+        Self {
+            limit,
+            ..Default::default()
+        }
     }
 }
 
 impl ResourceLimiter for MemoryLimiter {
     fn memory_growing(
         &mut self,
-        _current: usize,
+        current: usize,
         desired: usize,
         _maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
-        if desired > self.limit {
+        // Components may instantiate multiple single-memory modules in one store.
+        let growth = desired.saturating_sub(current);
+        // Linear memories only grow, so the aggregate is also the peak.
+        let requested = self.peak.saturating_add(growth);
+        if requested > self.limit {
             return Err(LimitExceeded::Memory {
-                requested: desired,
+                requested,
                 limit: self.limit,
             }
             .into());
         }
-        self.peak = self.peak.max(desired);
+        self.pending = growth;
+        self.peak = requested;
         Ok(true)
+    }
+
+    fn memory_grow_failed(&mut self, _error: wasmtime::Error) -> wasmtime::Result<()> {
+        self.peak -= std::mem::take(&mut self.pending);
+        Ok(())
     }
 
     fn table_growing(
