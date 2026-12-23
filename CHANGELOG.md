@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Apps with the `storage` capability can now delete keys with `omnirt.storage_delete` or the Rust wrapper `omnirt_guest::storage::delete`.
+
 ## 0.1.0 (2026-12-20), early preview
 
 The first version: one app, end to end.
