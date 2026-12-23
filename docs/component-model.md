@@ -37,7 +37,7 @@ imports logging. To inspect the actual imports, run
 | Interface in omnirt:app@0.1.0 | Load requirement | Call behavior |
 | --- | --- | --- |
 | logging | None | UTF-8 strings share the 1 MiB log budget. |
-| storage | Declare storage | Requires a grant. Byte keys and values use the existing per-app store. A missing key returns none. Invalid keys and quota errors are typed results. |
+| storage | Declare storage | Requires a grant. Byte keys and values use the existing per-app store. A missing key returns none. Invalid keys and quota errors are typed results. Deleting a key is only available to core modules so far. |
 | data-points | Declare at least one data point | The requested name must be supported and granted. Missing person or value returns none. |
 
 ## Loading and execution

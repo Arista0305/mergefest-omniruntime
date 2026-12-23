@@ -36,7 +36,7 @@ The end-to-end tests in `tests/` run with the `runtime` crate's tests.
 
 ## Decisions
 
-**Two WebAssembly formats.** Core modules keep the original four host functions. The [Component Model prototype](component-model.md) uses generated bindings for the same host state. Its extra tooling is optional for app authors.
+**Two WebAssembly formats.** Core modules keep the `omnirt` host functions, which take `i32` numbers. The [Component Model prototype](component-model.md) uses generated bindings for the same host state. Its extra tooling is optional for app authors.
 
 **No WASI.** WASI would give apps files, clocks, randomness and more, each of which needs a decision about how it's granted. Linking none of it keeps "what can an app do?" easy to answer.
 
