@@ -76,11 +76,12 @@ All come from the import module `omnirt`. Every parameter and result is an `i32`
 | `log(ptr, len)` | none | Writes one line of UTF-8 text. A run may log 1 MiB in all. |
 | `storage_get(key_ptr, key_len, buf_ptr, buf_len) -> i32` | storage | Returns `-1` if the key isn't set. Otherwise returns the value's length, and copies the value into the buffer if it fits. If it doesn't fit, nothing is copied: grow the buffer and call again. |
 | `storage_set(key_ptr, key_len, value_ptr, value_len) -> i32` | storage | Sets the key. Returns `0`, `-2` if the app would be storing more than 1 MiB, or `-3` if the key is empty or longer than 256 bytes. |
+| `storage_delete(key_ptr, key_len) -> i32` | storage | Deletes a key in this app's storage. Returns `1` if it existed, `0` if it was missing, or `-3` if the key is empty or longer than 256 bytes. |
 | `data_point_get(name_ptr, name_len, buf_ptr, buf_len) -> i32` | the data point named, such as `person.full_name` | Reads a data point about the person using the app. Returns `-1` if the run has no person or they have no value for it. Otherwise returns the value's length, and copies the UTF-8 value into the buffer if it fits, as `storage_get` does. |
 
 These stop the app instead of returning a code: a pointer outside its memory, log text that isn't UTF-8, logging too much, calling a function without the capability it needs, or asking `data_point_get` for a data point omnirt doesn't support. See [capability-system.md](capability-system.md).
 
-In Rust, [`omnirt-guest`](../crates/guest) wraps all of this.
+In Rust, [`omnirt-guest`](../crates/guest) wraps all of this. `omnirt_guest::storage::delete(key)` returns `Ok(true)` for a deletion, `Ok(false)` for a missing key and `Err(StorageError::InvalidKey)` for an invalid key. Deleting a key frees the space used by both the key and its value. A subsequent `storage_get` returns `-1` until the key is set again.
 
 ## Bundles (format 1)
 

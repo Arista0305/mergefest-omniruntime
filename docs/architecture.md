@@ -36,7 +36,7 @@ The end-to-end tests in `tests/` run with the `runtime` crate's tests.
 
 ## Decisions
 
-**Plain modules and four-number functions, not the Component Model.** Wasmtime can also run *components*, which pass strings and lists between app and host and generate bindings from an interface file (WIT). That is where WebAssembly is heading, but it needs extra tools to build apps and hides the boundary behind generated code. OmniRuntime uses plain modules: four host functions that take `i32` numbers, each a few lines in `crates/host`, easy to read and check. Apps build with nothing but `cargo`. Moving to components would need a proposal first; see the roadmap.
+**Plain modules and four-number functions, not the Component Model.** Wasmtime can also run *components*, which pass strings and lists between app and host and generate bindings from an interface file (WIT). That is where WebAssembly is heading, but it needs extra tools to build apps and hides the boundary behind generated code. OmniRuntime uses plain modules: host functions that take `i32` numbers, each a few lines in `crates/host`, easy to read and check. Apps build with nothing but `cargo`. Moving to components would need a proposal first; see the roadmap.
 
 **No WASI.** WASI would give apps files, clocks, randomness and more, each of which needs a decision about how it's granted. Linking none of it keeps "what can an app do?" easy to answer.
 
