@@ -323,6 +323,13 @@ fn sign(bundle_path: &Path, key_path: &Path, output: Option<PathBuf>) -> Result<
             .sync_all()
             .with_context(|| format!("couldn't flush signed bundle to {}", dest.display()))
             .map_err(|err| (Failure::Other, err))?;
+        let permissions = std::fs::metadata(bundle_path)
+            .with_context(|| format!("couldn't read permissions of {}", bundle_path.display()))
+            .map_err(|err| (Failure::Other, err))?
+            .permissions();
+        std::fs::set_permissions(tmp.path(), permissions)
+            .with_context(|| format!("couldn't preserve permissions for {}", dest.display()))
+            .map_err(|err| (Failure::Other, err))?;
         tmp.persist(dest)
             .map_err(|err| err.error)
             .with_context(|| format!("couldn't replace {}", dest.display()))
