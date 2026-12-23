@@ -32,6 +32,7 @@ the network, randomness, the environment or processes.
 | Leaving something behind for the next run | A new instance every run | `runtime` |
 | A changed bundle | A BLAKE3 hash of every file, checked before use | `bundle` |
 | A bundle that writes outside its folder | Paths are checked; unpacking never overwrites | `bundle` |
+| Running a bundle from an untrusted or forged publisher | Optional Ed25519 signature over the bundle digest, enforced with `--trusted-key` | `bundle`, `cli` |
 
 ## What it relies on
 
@@ -43,7 +44,7 @@ Wasmtime being correct. A bug in Wasmtime can break everything above, so keep it
 - **omnirt doesn't know who anyone is.** The person in a run is whatever the host says. `omnirt run --person` and `--as` are for testing, and anyone can write any name in a person file. Checking identity is Omniport's job.
 - **An app granted the clock knows when it runs.** It can behave differently on a certain date, so a test run today doesn't show what it does tomorrow. With storage as well, it can record when each run happened, and so when a person uses it. It can also see if the host's clock is wrong.
 - **The clock isn't the only way to measure time.** `clock_now` can't time anything within a run, but an app that also has storage can compare runs to the nearest second, and whoever sees its log can time the lines.
-- **Bundles aren't signed.** The digest shows a bundle hasn't changed since it was built, not who built it.
+- **Signatures are only required when `--trusted-key` is given.** `omnirt run` accepts unsigned bundles unless `--trusted-key` is passed; managing and distributing trusted public keys is up to the host. main
 - **An app is known by its name.** Two apps with the same name share storage.
 - **Storage is in memory only.** It's gone when `omnirt` exits.
 - **Fuel doesn't count time inside host functions.** The time limit still applies.

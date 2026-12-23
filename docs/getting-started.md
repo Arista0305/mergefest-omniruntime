@@ -103,8 +103,8 @@ use `echo $?` immediately after the command.
 | --- | --- |
 | 0 | Success, including help and version |
 | 1 | Other failure, such as writing the output file, starting the runtime, or starting a `[build]` command |
-| 2 | Invalid usage, including an invalid app name for `new` or an unreadable or malformed `--person` file |
-| 3 | App or bundle could not be read, validated, built or loaded |
+| 2 | Invalid usage, including an invalid app name for `new`, an unreadable or malformed `--person` file, or an invalid `--trusted-key` or signing key |
+| 3 | App or bundle could not be read, validated, built, verified against `--trusted-key`, or loaded |
 | 4 | Capability denied |
 | 5 | Memory limit exceeded |
 | 6 | Fuel exhausted |
