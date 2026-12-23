@@ -24,6 +24,7 @@ use omnirt_manifest::Capability;
 use wasmtime::{Caller, Extern, FuncType, Linker, ValType};
 
 pub mod capabilities;
+pub mod component;
 pub mod context;
 pub mod storage;
 
@@ -214,6 +215,24 @@ pub enum HostError {
     UnknownDataPoint(String),
 }
 
+impl HostState {
+    fn log_line(&mut self, line: &str) -> wasmtime::Result<()> {
+        self.logged_bytes += line.len();
+        if self.logged_bytes > MAX_LOG_BYTES {
+            return Err(HostError::LogLimit.into());
+        }
+        (self.log)(line);
+        Ok(())
+    }
+
+    fn read_data_point(&self, name: &str) -> wasmtime::Result<Option<String>> {
+        let point = Capability::data_point(name)
+            .ok_or_else(|| HostError::UnknownDataPoint(name.to_owned()))?;
+        self.grants.require(point, "omnirt.data_point_get")?;
+        Ok(self.context.data_point(point).map(str::to_owned))
+    }
+}
+
 /// Adds every host function to `linker`. `get` finds the [`HostState`] in the store.
 pub fn add_to_linker<T: 'static>(
     linker: &mut Linker<T>,
@@ -226,13 +245,7 @@ pub fn add_to_linker<T: 'static>(
             const NAME: &str = "omnirt.log";
             let bytes = read(&mut caller, NAME, ptr, len)?;
             let line = String::from_utf8(bytes).map_err(|_| HostError::InvalidUtf8)?;
-            let state = get(caller.data_mut());
-            state.logged_bytes += line.len();
-            if state.logged_bytes > MAX_LOG_BYTES {
-                return Err(HostError::LogLimit.into());
-            }
-            (state.log)(&line);
-            Ok(())
+            get(caller.data_mut()).log_line(&line)
         },
     )?;
 
@@ -307,11 +320,7 @@ pub fn add_to_linker<T: 'static>(
             // capability check below has passed.
             let name = read(&mut caller, NAME, name_ptr, name_len)?;
             let name = String::from_utf8_lossy(&name);
-            let data_point = Capability::data_point(&name)
-                .ok_or_else(|| HostError::UnknownDataPoint(name.into_owned()))?;
-            let state = get(caller.data_mut());
-            state.grants.require(data_point, NAME)?;
-            let Some(value) = state.context.data_point(data_point).map(str::to_owned) else {
+            let Some(value) = get(caller.data_mut()).read_data_point(&name)? else {
                 return Ok(status::NOT_FOUND);
             };
             // As with storage_get: copy the value only if it fits, and return its length

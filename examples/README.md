@@ -42,6 +42,10 @@ omnirt run --person person.toml --grant person.full_name
 
 It prints "Hello, Rahul Sharma!" and the menu. Without `--grant person.full_name`, the app is stopped as soon as it asks for the name.
 
+## Component example
+
+[hello-component](hello-component) uses the shared WIT logging interface. Follow the [component build instructions](../docs/component-model.md) to install wasm-tools and run it.
+
 ## C
 
 Install Clang and LLD (`sudo apt install clang lld` on Ubuntu). Check that
