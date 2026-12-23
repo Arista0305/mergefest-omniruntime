@@ -79,6 +79,9 @@ enum Command {
         /// `--grant person.full_name`.
         #[arg(long = "grant", value_name = "CAPABILITY")]
         grants: Vec<Capability>,
+        /// Root directory for persistent app storage, relative to the working directory.
+        #[arg(long, value_name = "DIR", default_value = ".omnirt/storage")]
+        data_dir: PathBuf,
         /// Run the app as the person in this file, for testing.
         #[arg(long, value_name = "FILE", conflicts_with = "as_person")]
         person: Option<PathBuf>,
@@ -142,13 +145,23 @@ fn main() -> ExitCode {
         Command::Run {
             app,
             grants,
+            data_dir,
             person,
             as_person,
             trusted_keys,
             repeat,
             quiet,
-        } => context(person.as_deref(), as_person)
-            .and_then(|context| run(&app, grants, context, &trusted_keys, repeat, quiet)),
+        } => context(person.as_deref(), as_person).and_then(|context| {
+            run(
+                &app,
+                grants,
+                data_dir,
+                context,
+                &trusted_keys,
+                repeat,
+                quiet,
+            )
+        }),
         Command::Verify { app, trusted_keys } => verify(&app, &trusted_keys),
     };
     match result {
@@ -394,6 +407,7 @@ fn context(file: Option<&Path>, test_person: Option<TestPerson>) -> Result<Execu
 fn run(
     path: &Path,
     grants: Vec<Capability>,
+    data_dir: PathBuf,
     context: ExecutionContext,
     trusted_specs: &[String],
     repeat: u32,
@@ -417,8 +431,7 @@ fn run(
             "note: a data point was granted, but there is no person to read it from, so the app gets nothing. Add --person FILE or --as student."
         );
     }
-    // One storage for every run, so the app can keep data from one run to the next.
-    let storage = Storage::new();
+    let storage = Storage::on_disk(data_dir);
 
     let mut fuel = 0;
     let mut elapsed = Duration::ZERO;

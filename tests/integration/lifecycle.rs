@@ -76,9 +76,9 @@ fn storage_delete_removes_only_the_callers_key_and_reports_missing_on_repeat() {
     let counter = load(&bundle("counter", STORAGE)).unwrap();
     let delete = load(&bundle_of("counter", wasm("storage-delete"), STORAGE)).unwrap();
     let (logs, data) = (Logs::default(), Storage::new());
-    let own = data.for_app("counter");
+    let own = data.for_app("counter").unwrap();
     own.set(b"keep", b"kept").unwrap();
-    let other = data.for_app("another_app");
+    let other = data.for_app("another_app").unwrap();
     other.set(b"count", b"7").unwrap();
 
     counter.run(logs.options(storage(), &data)).unwrap();

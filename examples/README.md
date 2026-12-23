@@ -27,10 +27,13 @@ That prints `Hello from OmniRuntime!`. `simple-counter` asks for storage, so it 
 ```sh
 cd examples/simple-counter
 omnirt build
-omnirt run --grant storage --repeat 3
+data_dir="$(mktemp -d)"
+omnirt run --grant storage --data-dir "$data_dir"
+omnirt run --grant storage --data-dir "$data_dir"
+omnirt run --grant storage --data-dir "$data_dir"
 ```
 
-It prints "This app has run 1 time.", then 2, then 3. Each run starts with fresh memory, so the count can only come from storage. Storage is kept in memory for as long as `omnirt` runs, so a new `omnirt run` starts again from 1. Without `--grant storage`, the app is stopped the moment it touches storage.
+It prints "This app has run 1 time.", then 2, then 3. The count survives each `omnirt` process because the three commands share the same storage directory. If you omit `--data-dir`, the default is `.omnirt/storage` under the current working directory. Without `--grant storage`, the app stops when it touches storage.
 
 `mess-menu` asks for the data point `person.full_name`: the name of the person using the app. There's no Omniport to say who that is, so give omnirt the test person in `person.toml`, and grant the data point:
 

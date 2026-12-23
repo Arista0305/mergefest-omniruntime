@@ -10,6 +10,7 @@ OmniRuntime is building v0.1: a small runtime that takes an app from source to a
 - [x] Memory, fuel and time limits
 - [x] Capabilities granted by the host and checked at every call
 - [x] Storage in memory, separate for each app
+- [x] Persistent storage for `omnirt run`, in each app's `shared/` directory
 - [x] `omnirt new`, `build`, `run`, `verify`
 - [x] App names that follow Omniport's rule
 - [x] The execution context (who a run is for), with test people from `--person` and `--as`
@@ -27,7 +28,6 @@ OmniRuntime is building v0.1: a small runtime that takes an app from source to a
 
 ## Storage
 
-- Saving storage to disk
 - Storage quotas set in `app.toml`
 - Deleting keys
 

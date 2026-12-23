@@ -21,4 +21,4 @@ Include the app (a `.wat` file is ideal), its `app.toml`, the command you ran an
 
 ## What isn't protected yet
 
-[docs/security-model.md](docs/security-model.md) lists the known limits: bundles aren't signed, storage is kept only in memory, and fuel doesn't count time spent in host functions. Reports about those are welcome as ordinary issues.
+[docs/security-model.md](docs/security-model.md) lists the known limits, including unsigned bundles and fuel accounting during host calls. Reports about those are welcome as ordinary issues.

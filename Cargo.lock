@@ -856,6 +856,8 @@ name = "omnirt-host"
 version = "0.1.0"
 dependencies = [
  "omnirt-manifest",
+ "serde_json",
+ "tempfile",
  "thiserror",
  "wasmtime",
  "wat",
