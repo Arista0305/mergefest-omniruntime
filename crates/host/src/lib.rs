@@ -13,10 +13,12 @@
 //!   it first.
 //! - [`context`]: who is using the app. Apps see it only through granted data points.
 //! - [`storage`]: each app's key-value storage.
+//! - [`Clock`]: where the time comes from.
 //!
 //! The functions are described for app authors in `docs/application-format.md`.
 
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use omnirt_manifest::Capability;
 use wasmtime::{Caller, Extern, FuncType, Linker, ValType};
@@ -116,6 +118,12 @@ pub const FUNCTIONS: &[HostFunction] = &[
         results: 1,
         capability: None,
     },
+    HostFunction {
+        name: "clock_now",
+        params: 0,
+        results: 1,
+        capability: Some(Capability::Clock),
+    },
 ];
 
 /// Looks up a host function by its import name.
@@ -126,6 +134,10 @@ pub fn function(name: &str) -> Option<&'static HostFunction> {
 /// Receives each line an app logs.
 pub type LogSink = Arc<dyn Fn(&str) + Send + Sync>;
 
+/// Tells the time. The host reads it at most once per run, and only for an app that was
+/// granted the clock.
+pub type Clock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
+
 /// What host functions need to know about the app that is running. One per run.
 pub struct HostState {
     grants: Grants,
@@ -133,6 +145,9 @@ pub struct HostState {
     context: ExecutionContext,
     log: LogSink,
     logged_bytes: usize,
+    clock: Clock,
+    /// The time this run was given, once it has asked.
+    now: Option<u32>,
 }
 
 impl HostState {
@@ -143,6 +158,7 @@ impl HostState {
         storage: Option<AppStorage>,
         context: ExecutionContext,
         log: LogSink,
+        clock: Clock,
     ) -> Self {
         Self {
             grants,
@@ -150,7 +166,20 @@ impl HostState {
             context,
             log,
             logged_bytes: 0,
+            clock,
+            now: None,
         }
+    }
+
+    /// The time in whole seconds since 1970. It stays the same for the whole run, so an
+    /// app can't use it to measure how long something took.
+    fn now(&mut self) -> u32 {
+        *self.now.get_or_insert_with(|| {
+            let since_1970 = (self.clock)().duration_since(UNIX_EPOCH);
+            // A host clock set before 1970 gives 0.
+            let seconds = since_1970.map_or(0, |d| d.as_secs());
+            u32::try_from(seconds).unwrap_or(u32::MAX)
+        })
     }
 }
 
@@ -303,6 +332,20 @@ pub fn add_to_linker<T: 'static>(
         },
     )?;
 
+    linker.func_wrap(
+        MODULE,
+        "clock_now",
+        move |mut caller: Caller<'_, T>| -> wasmtime::Result<i32> {
+            let state = get(caller.data_mut());
+            // The capability check comes before the clock is read.
+            state
+                .grants
+                .require(Capability::Clock, "omnirt.clock_now")?;
+            // The app reads the bits as unsigned, like a length.
+            Ok(state.now() as i32)
+        },
+    )?;
+
     Ok(())
 }
 
@@ -388,7 +431,13 @@ mod tests {
         let log: LogSink = Arc::new(|line: &str| panic!("nothing should be logged, got {line}"));
         let mut store = Store::new(
             &engine,
-            HostState::new(Grants::default(), None, ExecutionContext::default(), log),
+            HostState::new(
+                Grants::default(),
+                None,
+                ExecutionContext::default(),
+                log,
+                Arc::new(SystemTime::now),
+            ),
         );
         let instance = linker.instantiate(&mut store, &module).unwrap();
         let run = instance
@@ -404,5 +453,29 @@ mod tests {
             ),
             "{err:?}"
         );
+    }
+
+    #[test]
+    fn the_time_stays_the_same_for_the_whole_run() {
+        // Each reading of this clock is an hour after the one before.
+        let hours = std::sync::atomic::AtomicU64::new(1);
+        let clock: Clock = Arc::new(move || {
+            let hour = hours.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            UNIX_EPOCH + std::time::Duration::from_secs(hour * 3600)
+        });
+        let state = || {
+            HostState::new(
+                Grants::default(),
+                None,
+                ExecutionContext::default(),
+                Arc::new(|_: &str| {}),
+                clock.clone(),
+            )
+        };
+
+        let mut first = state();
+        assert_eq!((first.now(), first.now()), (3600, 3600));
+        // The next run gets the time again.
+        assert_eq!(state().now(), 7200);
     }
 }

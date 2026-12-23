@@ -68,6 +68,7 @@ impl Logs {
             storage: storage.clone(),
             context,
             log: Arc::new(move |line: &str| lines.lock().unwrap().push(line.to_owned())),
+            ..RunOptions::default()
         }
     }
 

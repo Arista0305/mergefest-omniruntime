@@ -4,13 +4,14 @@ OmniRuntime is meant to run apps you don't fully trust. This page says what Omni
 
 ## What an app can do
 
-An app can compute and use memory up to its limit. Core modules can call
-`log`, `storage_get`, `storage_set`, `storage_delete` and `data_point_get`. Components can import
-the three WIT interfaces `omnirt:app/logging`, `omnirt:app/storage` and
-`omnirt:app/data-points`. Both formats require explicit grants for storage
-and data points. The runtime rejects other imports, including WASI, so apps
-have no direct access to files, the network, clocks, randomness, the
-environment or processes.
+An app can compute and use memory up to its limit. Core modules can call `log`,
+`storage_get`, `storage_set`, `storage_delete`, `data_point_get` and
+`clock_now`. Components can import the three WIT interfaces
+`omnirt:app/logging`, `omnirt:app/storage` and `omnirt:app/data-points`. Both
+formats require explicit grants for storage and data points, and core modules
+also need one for the clock. Components can't read the time yet. The runtime
+rejects other imports, including WASI, so apps have no direct access to files,
+the network, randomness, the environment or processes.
 
 ## What protects what
 
@@ -20,6 +21,8 @@ environment or processes.
 | Calling host code it wasn't given | Core imports and versioned WIT interfaces are checked at load. Both paths exclude WASI | `runtime` |
 | Using storage without permission | Every storage function, including `storage_delete`, checks the grant before reading guest memory or changing data | `host` |
 | Reading information about the person without permission | `data_point_get` checks the data point was granted before it looks at the person, and only ever returns that one value | `host` |
+| Reading the time without permission | `clock_now` checks the `clock` capability before it reads the host's clock | `host` |
+| Timing other programs with the clock | The time is in whole seconds, and stays the same for the whole run | `host` |
 | Passing bad pointers to the host | Core calls check pointer ranges. Wasmtime lifts component values through the canonical ABI | `host` |
 | Using all the memory | One memory per module. All modules in a component share one `memory_mb` budget | `runtime` |
 | Endless loops | One fuel budget and epoch deadline per store, including component instantiation | `runtime` |
@@ -38,6 +41,8 @@ Wasmtime being correct. A bug in Wasmtime can break everything above, so keep it
 
 - **`omnirt build` runs the `[build]` command from `app.toml` on your machine.** Only run `omnirt build` on app folders you trust, or pass `--no-build` to skip it. `omnirt run` and `omnirt verify` never execute this command.
 - **omnirt doesn't know who anyone is.** The person in a run is whatever the host says. `omnirt run --person` and `--as` are for testing, and anyone can write any name in a person file. Checking identity is Omniport's job.
+- **An app granted the clock knows when it runs.** It can behave differently on a certain date, so a test run today doesn't show what it does tomorrow. With storage as well, it can record when each run happened, and so when a person uses it. It can also see if the host's clock is wrong.
+- **The clock isn't the only way to measure time.** `clock_now` can't time anything within a run, but an app that also has storage can compare runs to the nearest second, and whoever sees its log can time the lines.
 - **Bundles aren't signed.** The digest shows a bundle hasn't changed since it was built, not who built it.
 - **An app is known by its name.** Two apps with the same name share storage.
 - **Storage is in memory only.** It's gone when `omnirt` exits.

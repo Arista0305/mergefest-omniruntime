@@ -55,6 +55,7 @@ mod tests {
             Some(Storage::new().for_app("sample")),
             Default::default(),
             Arc::new(|_| {}),
+            Arc::new(std::time::SystemTime::now),
         );
         assert!(
             storage::Host::get(&mut host, vec![1])
