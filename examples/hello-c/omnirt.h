@@ -13,6 +13,9 @@ int omnirt_storage_get(const char *key, unsigned key_len, void *buf, unsigned bu
 OMNIRT_IMPORT(storage_set)
 int omnirt_storage_set(const char *key, unsigned key_len, const void *value, unsigned value_len);
 
+OMNIRT_IMPORT(storage_delete)
+int omnirt_storage_delete(const char *key, unsigned key_len);
+
 OMNIRT_IMPORT(data_point_get)
 int omnirt_data_point_get(const char *name, unsigned name_len, char *buf, unsigned buf_len);
 

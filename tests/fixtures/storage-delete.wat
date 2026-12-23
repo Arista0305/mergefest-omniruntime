@@ -1,0 +1,25 @@
+;; Delete the key used by counter.wat, then check that storage_get sees it as missing.
+(module
+  (import "omnirt" "storage_delete" (func $delete (param i32 i32) (result i32)))
+  (import "omnirt" "storage_get" (func $get (param i32 i32 i32 i32) (result i32)))
+  (import "omnirt" "log" (func $log (param i32 i32)))
+  (memory (export "memory") 1)
+  (data (i32.const 0) "count")
+  (data (i32.const 16) "deleted")
+  (data (i32.const 32) "missing")
+  (func (export "run")
+    (local $result i32)
+    (local.set $result (call $delete (i32.const 0) (i32.const 5)))
+    (if (i32.ne (call $get (i32.const 0) (i32.const 5) (i32.const 64) (i32.const 1))
+                (i32.const -1))
+      (then unreachable))
+    (if (i32.eq (local.get $result) (i32.const 1))
+      (then (call $log (i32.const 16) (i32.const 7)))
+      (else
+        (if (local.get $result) (then unreachable))
+        (call $log (i32.const 32) (i32.const 7))))
+    ;; Invalid keys have a distinct status even when the store is empty.
+    (if (i32.ne (call $delete (i32.const 0) (i32.const 0)) (i32.const -3))
+      (then unreachable))
+    (if (i32.ne (call $delete (i32.const 0) (i32.const 257)) (i32.const -3))
+      (then unreachable))))
