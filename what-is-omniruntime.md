@@ -215,7 +215,7 @@ It is important to be clear about the current limitations. OmniRuntime is not ye
 | Data points | Only one data point exists so far, `person.full_name`. Others, such as a student's enrolment number or roles, are not available to apps yet. |
 | Network | Applications cannot communicate with external services through the runtime. |
 | Filesystem | Applications cannot directly read or write host files. |
-| Persistent storage | Storage is currently kept in memory and is lost when the runtime exits. |
+| Per-person storage | Persistent storage is currently shared by all runs of the same app. |
 | Signed bundles | Hashes detect changes to bundle contents, but do not establish who created the bundle. |
 | Real platform identity | The person an app runs as is a made-up test person given on the command line. There is no live Omniport identity integration yet, and omnirt does not check who anyone is. |
 | Hosting and application management | A complete application gateway, dashboard and deployment system are outside the current v0.1 scope. |
@@ -240,4 +240,4 @@ Today, OmniRuntime is infrastructure rather than a product that an end user open
 
 Version 0.1 focuses on proving the core execution path: writing an application, describing it in a manifest, packaging it, verifying it and running it with resource limits and permissions enforced.
 
-Future work will make it more useful to platforms such as Omniport by adding structured input and output, more data points about the person using an app, host-provided services and persistent storage.
+Future work will make it more useful to platforms such as Omniport by adding structured input and output, more data points about the person using an app, host-provided services and per-person storage.

@@ -8,6 +8,10 @@ use anyhow::{Context, Result, bail};
 /// Where apps get `omnirt-guest` from until it is published on crates.io.
 const GUEST_GIT: &str = "https://github.com/IMGIITRoorkee/mergefest-omniruntime";
 
+/// The release of `omnirt-guest` new apps use: the one with this omnirt's version, so an app
+/// doesn't change when the default branch does. Every release needs a tag with this name.
+const GUEST_TAG: &str = concat!("v", env!("CARGO_PKG_VERSION"));
+
 /// The template files, with `{name}` and `{crate_name}` to fill in.
 const FILES: &[(&str, &str)] = &[
     (
@@ -31,6 +35,7 @@ timeout_ms = 3000
 
 [capabilities]
 storage = false
+clock = false
 # Data points about the person using the app, by their Omniport names.
 # For example: data_points = ["person.full_name"]
 data_points = []
@@ -49,7 +54,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-omnirt-guest = { git = "{guest_git}" }
+omnirt-guest = { git = "{guest_git}", tag = "{guest_tag}" }
 
 [profile.release]
 opt-level = "s"
@@ -71,7 +76,7 @@ pub extern "C" fn run() {
 }
 "#,
     ),
-    (".gitignore", "target/\n*.omni\n.omnirt/\n"),
+    (".gitignore", "target/\n*.omni\n*.key\n.omnirt/\n"),
     (
         "README.md",
         r#"# {name}
@@ -103,7 +108,8 @@ pub fn create(dir: &Path, name: &str) -> Result<()> {
             // App names are already valid crate names: lowercase letters, digits and
             // underscores.
             .replace("{crate_name}", name)
-            .replace("{guest_git}", GUEST_GIT);
+            .replace("{guest_git}", GUEST_GIT)
+            .replace("{guest_tag}", GUEST_TAG);
         fs::write(&target, text).with_context(|| format!("couldn't write {}", target.display()))?;
     }
     Ok(())

@@ -19,19 +19,20 @@
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use omnirt_bundle::Bundle;
 use omnirt_host::{
-    CapabilityDenied, ExecutionContext, Grants, HostError, HostState, LogSink, Storage,
+    CapabilityDenied, Clock, ExecutionContext, Grants, HostError, HostState, LogSink, Storage,
 };
 use omnirt_manifest::{Capability, Manifest};
 use wasmtime::{Engine, ExternType, InstancePre, Linker, Module, Store, Trap};
 
+mod component;
 mod sandbox;
 
 use sandbox::{EpochTicker, MemoryLimiter};
-pub use sandbox::{LimitExceeded, Limits};
+pub use sandbox::{LimitExceeded, Limits, mib};
 
 /// The function every app exports. omnirt calls it once per run.
 pub const ENTRY_EXPORT: &str = "run";
@@ -65,13 +66,14 @@ pub enum LoadError {
         /// Its real signature.
         expected: String,
     },
-    /// An imported host function needs a capability the manifest didn't declare.
+    /// An imported host function or interface needs a capability the manifest didn't declare.
     #[error(
-        "the module uses `omnirt.{name}`, which needs the `{capability}` capability: add `{request}` under [capabilities] in app.toml",
+        "the app uses `{prefix}{name}`, which needs the `{capability}` capability: add `{request}` under [capabilities] in app.toml",
+        prefix = if .name.starts_with("omnirt:") { "" } else { "omnirt." },
         request = capability.how_to_ask()
     )]
     MissingCapability {
-        /// The imported function.
+        /// The core function name or fully qualified component interface.
         name: &'static str,
         /// The capability it needs.
         capability: Capability,
@@ -97,7 +99,7 @@ pub enum RunError {
     /// The app called a host function it wasn't granted.
     #[error("{0}")]
     CapabilityDenied(#[from] CapabilityDenied),
-    /// The app misused a host function.
+    /// A host function or host resource failed.
     #[error("{0}")]
     Host(#[from] HostError),
     /// The app stopped with an error of its own, e.g. a panic.
@@ -118,6 +120,8 @@ pub struct RunOptions {
     pub context: ExecutionContext,
     /// Where log lines go. Defaults to standard output.
     pub log: LogSink,
+    /// What tells the time to an app granted the clock. Defaults to the system clock.
+    pub clock: Clock,
 }
 
 impl Default for RunOptions {
@@ -127,6 +131,7 @@ impl Default for RunOptions {
             storage: Storage::new(),
             context: ExecutionContext::default(),
             log: Arc::new(|line: &str| println!("{line}")),
+            clock: Arc::new(SystemTime::now),
         }
     }
 }
@@ -140,6 +145,8 @@ pub struct RunReport {
     pub fuel_used: u64,
     /// How long the run took.
     pub elapsed: Duration,
+    /// The most memory the app had at once, in bytes.
+    pub peak_memory_bytes: usize,
 }
 
 /// What each run's store holds.
@@ -169,6 +176,15 @@ impl Runtime {
     /// Loads the app in a checked bundle.
     pub fn load(&self, bundle: &Bundle) -> Result<App, LoadError> {
         let manifest = bundle.manifest().clone();
+        if bundle.wasm().starts_with(b"\0asm\x0d\0\x01\0") {
+            let pre = component::load(&self.engine, bundle.wasm(), &manifest)?;
+            return Ok(App {
+                engine: self.engine.clone(),
+                _ticker: self.ticker.clone(),
+                manifest,
+                pre: Prepared::Component(pre),
+            });
+        }
         // `from_binary` refuses the text format, so only real binaries are run.
         let module = Module::from_binary(&self.engine, bundle.wasm())
             .map_err(|e| LoadError::InvalidModule(format!("{e:#}")))?;
@@ -227,10 +243,15 @@ impl Runtime {
                 engine: self.engine.clone(),
                 _ticker: self.ticker.clone(),
                 manifest,
-                pre,
+                pre: Prepared::Core(pre),
             })
             .map_err(|e| LoadError::InvalidModule(format!("{e:#}")))
     }
+}
+
+enum Prepared {
+    Core(InstancePre<RunData>),
+    Component(omnirt_host::component::GuestPre<RunData>),
 }
 
 /// A loaded app, ready to run any number of times.
@@ -238,7 +259,7 @@ pub struct App {
     engine: Engine,
     _ticker: Arc<EpochTicker>,
     manifest: Manifest,
-    pre: InstancePre<RunData>,
+    pre: Prepared,
 }
 
 impl App {
@@ -262,13 +283,19 @@ impl App {
         let granted = Grants::new(&self.manifest.capabilities, &options.allowed);
         let storage = granted
             .allows(Capability::Storage)
-            .then(|| options.storage.for_app(&self.manifest.name));
+            .then(|| options.storage.for_app(&self.manifest.name))
+            .transpose()
+            .map_err(HostError::from)?;
         let limits = self.limits();
         let data = RunData {
-            host: HostState::new(granted.clone(), storage, options.context, options.log),
-            limiter: MemoryLimiter {
-                limit: limits.memory_bytes,
-            },
+            host: HostState::new(
+                granted.clone(),
+                storage,
+                options.context,
+                options.log,
+                options.clock,
+            ),
+            limiter: MemoryLimiter::new(limits.memory_bytes),
         };
 
         let started = Instant::now();
@@ -281,19 +308,22 @@ impl App {
         store.set_epoch_deadline(sandbox::deadline_ticks(limits.timeout));
         store.epoch_deadline_trap();
 
-        let instance = self
-            .pre
-            .instantiate(&mut store)
-            .map_err(|e| classify(e, &limits))?;
-        let run = instance
-            .get_typed_func::<(), ()>(&mut store, ENTRY_EXPORT)
-            .map_err(|e| classify(e, &limits))?;
-        run.call(&mut store, ()).map_err(|e| classify(e, &limits))?;
+        match &self.pre {
+            Prepared::Core(pre) => pre
+                .instantiate(&mut store)
+                .and_then(|instance| instance.get_typed_func::<(), ()>(&mut store, ENTRY_EXPORT))
+                .and_then(|run| run.call(&mut store, ())),
+            Prepared::Component(pre) => pre
+                .instantiate(&mut store)
+                .and_then(|instance| instance.call_run(&mut store)),
+        }
+        .map_err(|e| classify(e, &limits))?;
 
         Ok(RunReport {
             granted,
             fuel_used: limits.fuel - store.get_fuel().unwrap_or(0),
             elapsed: started.elapsed(),
+            peak_memory_bytes: store.data().limiter.peak,
         })
     }
 }

@@ -26,12 +26,14 @@ mod sys {
             value: *const u8,
             value_len: usize,
         ) -> i32;
+        pub fn storage_delete(key: *const u8, key_len: usize) -> i32;
         pub fn data_point_get(
             name: *const u8,
             name_len: usize,
             buf: *mut u8,
             buf_len: usize,
         ) -> i32;
+        pub fn clock_now() -> u32;
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -48,7 +50,13 @@ mod sys {
         pub unsafe fn storage_set(_: *const u8, _: usize, _: *const u8, _: usize) -> i32 {
             outside()
         }
+        pub unsafe fn storage_delete(_: *const u8, _: usize) -> i32 {
+            outside()
+        }
         pub unsafe fn data_point_get(_: *const u8, _: usize, _: *mut u8, _: usize) -> i32 {
+            outside()
+        }
+        pub unsafe fn clock_now() -> u32 {
             outside()
         }
     }
@@ -67,7 +75,7 @@ pub fn log(message: &str) {
 pub mod storage {
     use super::sys;
 
-    /// The host refused a write.
+    /// The host refused a storage change.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum StorageError {
         /// The app would be storing more than the host allows.
@@ -119,6 +127,29 @@ pub mod storage {
             -3 => Err(StorageError::InvalidKey),
             other => Err(StorageError::Unknown(other)),
         }
+    }
+
+    /// Removes `key`. Returns `true` if the key existed and `false` if it was missing.
+    /// Empty keys and keys longer than 256 bytes return [`StorageError::InvalidKey`].
+    pub fn delete(key: &[u8]) -> Result<bool, StorageError> {
+        // SAFETY: the pointer and length describe `key`, which outlives the call.
+        match unsafe { sys::storage_delete(key.as_ptr(), key.len()) } {
+            1 => Ok(true),
+            0 => Ok(false),
+            -3 => Err(StorageError::InvalidKey),
+            other => Err(StorageError::Unknown(other)),
+        }
+    }
+}
+
+/// The current date and time. Needs `clock = true` under `[capabilities]` in `app.toml`,
+/// and the host must grant it (`omnirt run --grant clock`); otherwise the call stops the
+/// app.
+pub mod clock {
+    /// Whole seconds since 1970-01-01 00:00 UTC. Every call in one run gives the same time.
+    pub fn unix_seconds() -> u64 {
+        // SAFETY: the function takes no pointers.
+        u64::from(unsafe { super::sys::clock_now() })
     }
 }
 

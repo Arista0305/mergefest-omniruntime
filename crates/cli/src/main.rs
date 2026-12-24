@@ -11,10 +11,11 @@ use std::time::Duration;
 
 use anyhow::{Context, anyhow};
 use clap::{Parser, Subcommand};
-use omnirt_bundle::Bundle;
+use omnirt_bundle::{Bundle, PublicKey, SigningKey, parse_trusted_keys};
 use omnirt_host::{ExecutionContext, HostError, Storage};
 use omnirt_manifest::{Capability, Manifest};
 use omnirt_runtime::{App, LimitExceeded, RunError, RunOptions, Runtime};
+use serde_json::json;
 
 mod person;
 mod template;
@@ -51,6 +52,25 @@ enum Command {
         #[arg(long)]
         no_build: bool,
     },
+    /// Generate an Ed25519 key pair for signing and verifying bundles.
+    Keygen {
+        /// Where to write the private key (choose a path outside your app folder). The
+        /// public key is written alongside it with a `.pub` suffix (for example,
+        /// `release.key` and `release.key.pub`).
+        #[arg(short, long, value_name = "FILE")]
+        output: PathBuf,
+    },
+    /// Sign a .omni bundle with an Ed25519 private key.
+    Sign {
+        /// The .omni bundle to sign.
+        bundle: PathBuf,
+        /// The private signing key file created by `omnirt keygen`.
+        #[arg(short, long, value_name = "FILE")]
+        key: PathBuf,
+        /// Where to write the signed bundle. Defaults to overwriting the input bundle.
+        #[arg(short, long, value_name = "FILE")]
+        output: Option<PathBuf>,
+    },
     /// Run an app from a .omni bundle or an app folder.
     Run {
         /// A .omni bundle, or an app folder with app.toml in it.
@@ -60,12 +80,19 @@ enum Command {
         /// `--grant person.full_name`.
         #[arg(long = "grant", value_name = "CAPABILITY")]
         grants: Vec<Capability>,
+        /// Root directory for persistent app storage, relative to the working directory.
+        #[arg(long, value_name = "DIR", default_value = ".omnirt/storage")]
+        data_dir: PathBuf,
         /// Run the app as the person in this file, for testing.
         #[arg(long, value_name = "FILE", conflicts_with = "as_person")]
         person: Option<PathBuf>,
         /// Run the app as a ready-made test person.
         #[arg(long = "as", value_name = "PERSON")]
         as_person: Option<TestPerson>,
+        /// Require the bundle to be signed by this public key (`ed25519:...`) or a key in
+        /// this file. May be passed more than once.
+        #[arg(long = "trusted-key", value_name = "KEY_OR_FILE")]
+        trusted_keys: Vec<String>,
         /// Run the app this many times. Each run starts with fresh memory; only storage
         /// is kept between runs.
         #[arg(long, default_value_t = 1)]
@@ -73,24 +100,36 @@ enum Command {
         /// Don't print the summary after running.
         #[arg(short, long)]
         quiet: bool,
+        /// Write one JSON result to stdout and send app logs to stderr.
+        #[arg(long)]
+        json: bool,
     },
     /// Check a .omni bundle or an app folder without running it.
     Verify {
         /// A .omni bundle, or an app folder with app.toml in it.
         #[arg(default_value = ".")]
         app: PathBuf,
+        /// Require the bundle to be signed by this public key (`ed25519:...`) or a key in
+        /// this file. May be passed more than once.
+        #[arg(long = "trusted-key", value_name = "KEY_OR_FILE")]
+        trusted_keys: Vec<String>,
+        /// Write one JSON result to stdout.
+        #[arg(long)]
+        json: bool,
     },
 }
 
 // Keep these in sync with docs/getting-started.md. Clap also uses 2 for usage errors.
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 enum Failure {
     Other = 1,
     Usage = 2,
     InvalidApp = 3,
-    Denied = 4,
-    Memory = 5,
-    Fuel = 6,
-    Timeout = 7,
+    CapabilityDenied = 4,
+    MemoryLimit = 5,
+    FuelLimit = 6,
+    TimeLimit = 7,
     Crash = 8,
     LogLimit = 9,
     Host = 10,
@@ -98,31 +137,109 @@ enum Failure {
 
 type Result<T> = std::result::Result<T, (Failure, anyhow::Error)>;
 
+fn failure(kind: Failure, err: anyhow::Error, json: bool) -> ExitCode {
+    let code = kind as u8;
+    if json {
+        // Some wrappers already include their source in their Display text.
+        let mut message = err.to_string();
+        for cause in err.chain().skip(1) {
+            let detail = cause.to_string();
+            if !message.ends_with(&detail) {
+                message.push_str(": ");
+                message.push_str(&detail);
+            }
+        }
+        let result = json!({
+            "ok": false,
+            "exit_code": code,
+            "error": kind,
+            "message": message,
+        });
+        println!("{result}");
+    } else {
+        eprintln!("error: {err:#}");
+    }
+    ExitCode::from(code)
+}
+
+// Clap can reject an argument before it gives us a parsed command. Honour --json
+// on those paths too, but never mistake a path after `--` for a flag.
+fn parse_error(err: clap::Error) -> ExitCode {
+    let mut args = std::env::args_os().skip(1);
+    if !matches!(
+        args.next().as_deref().and_then(|s| s.to_str()),
+        Some("run" | "verify")
+    ) || !args
+        .take_while(|arg| arg != "--")
+        .any(|arg| arg == "--json")
+    {
+        err.exit();
+    }
+    if err.exit_code() == 0 {
+        println!("{}", json!({"ok": true, "help": err.to_string()}));
+        return ExitCode::SUCCESS;
+    }
+    // Clap's first line already includes the cause. Keep the help text for the terminal.
+    let rendered = err.to_string();
+    let first = rendered.lines().next().unwrap_or_default();
+    let message = first.strip_prefix("error: ").unwrap_or(first);
+    failure(Failure::Usage, anyhow!("{message}"), true)
+}
+
 fn main() -> ExitCode {
-    let result = match Cli::parse().command {
-        Command::New { name } => new(&name),
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(err) => return parse_error(err),
+    };
+    let (json, result) = match cli.command {
+        Command::New { name } => (false, new(&name)),
         Command::Build {
             app,
             output,
             no_build,
-        } => build(&app, output, no_build),
+        } => (false, build(&app, output, no_build)),
+        Command::Keygen { output } => (false, keygen(&output)),
+        Command::Sign {
+            bundle,
+            key,
+            output,
+        } => (false, sign(&bundle, &key, output)),
         Command::Run {
             app,
             grants,
+            data_dir,
             person,
             as_person,
+            trusted_keys,
             repeat,
             quiet,
-        } => context(person.as_deref(), as_person)
-            .and_then(|context| run(&app, grants, context, repeat, quiet)),
-        Command::Verify { app } => verify(&app),
+            json,
+        } => (
+            json,
+            context(person.as_deref(), as_person).and_then(|context| {
+                run(
+                    &app,
+                    RunArgs {
+                        grants,
+                        data_dir,
+                        context,
+                        trusted_keys,
+                        repeat,
+                        quiet,
+                        json,
+                    },
+                )
+            }),
+        ),
+        Command::Verify {
+            app,
+            trusted_keys,
+            json,
+        } => (json, verify(&app, &trusted_keys, json)),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
-        Err((kind, err)) => {
-            eprintln!("error: {err:#}");
-            ExitCode::from(kind as u8)
-        }
+        Err((kind, err)) => failure(kind, err, json),
     }
 }
 
@@ -217,6 +334,135 @@ fn build(dir: &Path, output: Option<PathBuf>, no_build: bool) -> Result<()> {
     Ok(())
 }
 
+fn keygen(output: &Path) -> Result<()> {
+    let mut pub_os = output.as_os_str().to_os_string();
+    pub_os.push(".pub");
+    let pub_path = PathBuf::from(pub_os);
+    if output.exists() {
+        return Err((
+            Failure::Other,
+            anyhow!(
+                "{} already exists; refusing to overwrite an existing key",
+                output.display()
+            ),
+        ));
+    }
+    if pub_path.exists() {
+        return Err((
+            Failure::Other,
+            anyhow!(
+                "{} already exists; refusing to overwrite an existing public key",
+                pub_path.display()
+            ),
+        ));
+    }
+    let key = SigningKey::generate();
+    key.write_to_path(output)
+        .with_context(|| format!("couldn't write private key to {}", output.display()))
+        .map_err(|err| (Failure::Other, err))?;
+    key.public_key()
+        .write_to_path(&pub_path)
+        .with_context(|| format!("couldn't write public key to {}", pub_path.display()))
+        .map_err(|err| (Failure::Other, err))?;
+    println!(
+        "Wrote private key to {} (keep this secret)",
+        output.display()
+    );
+    println!("Wrote public key to {}", pub_path.display());
+    println!("Public key {}", key.public_key());
+    Ok(())
+}
+
+fn sign(bundle_path: &Path, key_path: &Path, output: Option<PathBuf>) -> Result<()> {
+    if bundle_path.is_dir() {
+        return Err((
+            Failure::InvalidApp,
+            anyhow!(
+                "{} is a folder, not a .omni bundle: run `omnirt build` first",
+                bundle_path.display()
+            ),
+        ));
+    }
+    let bundle = Bundle::read_path(bundle_path)
+        .with_context(|| format!("couldn't read {}", bundle_path.display()))
+        .map_err(|err| (Failure::InvalidApp, err))?;
+    let key = SigningKey::read_path(key_path)
+        .with_context(|| format!("couldn't read signing key {}", key_path.display()))
+        .map_err(|err| (Failure::Usage, err))?;
+    let signed = bundle.sign(&key);
+    let dest = output.as_deref().unwrap_or(bundle_path);
+    if output.is_none() {
+        let parent = match dest.parent() {
+            Some(p) if !p.as_os_str().is_empty() => p,
+            _ => Path::new("."),
+        };
+        let mut tmp = tempfile::NamedTempFile::new_in(parent)
+            .with_context(|| format!("couldn't create temporary file in {}", parent.display()))
+            .map_err(|err| (Failure::Other, err))?;
+        std::io::Write::write_all(&mut tmp, &signed.to_bytes())
+            .with_context(|| format!("couldn't write signed bundle to {}", dest.display()))
+            .map_err(|err| (Failure::Other, err))?;
+        tmp.as_file()
+            .sync_all()
+            .with_context(|| format!("couldn't flush signed bundle to {}", dest.display()))
+            .map_err(|err| (Failure::Other, err))?;
+        let permissions = std::fs::metadata(bundle_path)
+            .with_context(|| format!("couldn't read permissions of {}", bundle_path.display()))
+            .map_err(|err| (Failure::Other, err))?
+            .permissions();
+        std::fs::set_permissions(tmp.path(), permissions)
+            .with_context(|| format!("couldn't preserve permissions for {}", dest.display()))
+            .map_err(|err| (Failure::Other, err))?;
+        tmp.persist(dest)
+            .map_err(|err| err.error)
+            .with_context(|| format!("couldn't replace {}", dest.display()))
+            .map_err(|err| (Failure::Other, err))?;
+    } else {
+        signed
+            .write_to_path(dest)
+            .with_context(|| format!("couldn't write signed bundle to {}", dest.display()))
+            .map_err(|err| (Failure::Other, err))?;
+    }
+    println!("Signed {}", dest.display());
+    println!("Digest {}", signed.digest());
+    println!("Signed by {}", key.public_key());
+    Ok(())
+}
+
+fn load_trusted_keys(specs: &[String]) -> Result<BTreeSet<PublicKey>> {
+    let mut trusted = BTreeSet::new();
+    for spec in specs {
+        let keys = parse_trusted_keys(spec)
+            .with_context(|| format!("invalid --trusted-key `{spec}`"))
+            .map_err(|err| (Failure::Usage, err))?;
+        trusted.extend(keys);
+    }
+    Ok(trusted)
+}
+
+fn check_trusted_signer(path: &Path, bundle: &Bundle, trusted: &BTreeSet<PublicKey>) -> Result<()> {
+    if trusted.is_empty() {
+        return Ok(());
+    }
+    match bundle.signer() {
+        None => Err((
+            Failure::InvalidApp,
+            anyhow!(
+                "{} is not signed, and --trusted-key was given",
+                path.display()
+            ),
+        )),
+        Some(signer) if !trusted.contains(&signer) => Err((
+            Failure::InvalidApp,
+            anyhow!(
+                "{} is signed by {signer}, which is not in the trusted keys",
+                path.display()
+            ),
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
 /// The execution context from `--person` or `--as`: who the app runs as.
 fn context(file: Option<&Path>, test_person: Option<TestPerson>) -> Result<ExecutionContext> {
     Ok(match (file, test_person) {
@@ -228,51 +474,108 @@ fn context(file: Option<&Path>, test_person: Option<TestPerson>) -> Result<Execu
     })
 }
 
-fn run(
-    path: &Path,
+struct RunArgs {
     grants: Vec<Capability>,
+    data_dir: PathBuf,
     context: ExecutionContext,
+    trusted_keys: Vec<String>,
     repeat: u32,
     quiet: bool,
-) -> Result<()> {
-    let (_, app) = open(path)?;
+    json: bool,
+}
+
+fn run(path: &Path, args: RunArgs) -> Result<()> {
+    let RunArgs {
+        grants,
+        data_dir,
+        context,
+        trusted_keys: trusted_specs,
+        repeat,
+        quiet,
+        json,
+    } = args;
+    let trusted = load_trusted_keys(&trusted_specs)?;
+    if !trusted.is_empty() && path.is_dir() {
+        return Err((
+            Failure::InvalidApp,
+            anyhow!(
+                "{} is an app folder, not a signed .omni bundle; pack and sign it first or omit --trusted-key",
+                path.display()
+            ),
+        ));
+    }
+    let (bundle, app) = open(path)?;
+    check_trusted_signer(path, &bundle, &trusted)?;
     let allowed: BTreeSet<Capability> = grants.into_iter().collect();
     if context.person.is_none() && allowed.iter().any(|c| c.is_data_point()) {
         eprintln!(
             "note: a data point was granted, but there is no person to read it from, so the app gets nothing. Add --person FILE or --as student."
         );
     }
-    // One storage for every run, so the app can keep data from one run to the next.
-    let storage = Storage::new();
+    let storage = Storage::on_disk(data_dir);
 
     let mut fuel = 0;
     let mut elapsed = Duration::ZERO;
+    // Unlike fuel and time, memory is not added up over runs: each run starts fresh.
+    let mut peak_memory = 0;
     let mut granted = None;
     for _ in 0..repeat {
         let options = RunOptions {
             allowed: allowed.clone(),
             storage: storage.clone(),
             context: context.clone(),
-            log: Arc::new(|line: &str| println!("{line}")),
+            log: Arc::new(move |line: &str| {
+                if json {
+                    eprintln!("{line}");
+                } else {
+                    println!("{line}");
+                }
+            }),
+            ..RunOptions::default()
         };
         let report = app.run(options).map_err(|err| run_failure(err, &app))?;
         fuel += report.fuel_used;
         elapsed += report.elapsed;
+        peak_memory = peak_memory.max(report.peak_memory_bytes);
         granted = Some(report.granted);
     }
 
-    if let Some(granted) = granted.filter(|_| !quiet) {
-        let manifest = app.manifest();
+    let manifest = app.manifest();
+    let memory_limit = app.limits().memory_bytes;
+    if json {
+        let granted = granted.unwrap_or_default();
+        let capabilities: Vec<_> = manifest
+            .capabilities
+            .iter()
+            .filter(|&&c| granted.allows(c))
+            .map(|c| c.name())
+            .collect();
+        let result = json!({
+            "ok": true,
+            "name": manifest.name,
+            "version": manifest.version.to_string(),
+            "runs": repeat,
+            "fuel_used": fuel,
+            "elapsed_ms": elapsed.as_millis(),
+            "peak_memory_bytes": peak_memory,
+            "memory_limit_bytes": memory_limit,
+            "granted": capabilities,
+        });
+        println!("{result}");
+    } else if let Some(granted) = granted.filter(|_| !quiet) {
         let person = context
             .person
             .as_ref()
             .map(|p| format!(" Ran as {} (test person).", p.full_name))
             .unwrap_or_default();
+        let mib = omnirt_runtime::mib;
         eprintln!(
-            "\n{} {} finished in {} ms, using {fuel} fuel. Granted: {granted}.{person}",
+            "\n{} {} finished in {} ms, using {fuel} fuel and peak memory {:.1} of {:.0} MiB. Granted: {granted}.{person}",
             manifest.name,
             manifest.version,
             elapsed.as_millis(),
+            mib(peak_memory),
+            mib(memory_limit),
         );
     }
     Ok(())
@@ -290,11 +593,11 @@ fn run_failure(err: RunError, app: &App) -> (Failure, anyhow::Error) {
                     capability.how_to_ask()
                 )
             };
-            return (Failure::Denied, anyhow!("{denied}\n{hint}"));
+            return (Failure::CapabilityDenied, anyhow!("{denied}\n{hint}"));
         }
-        RunError::Limit(LimitExceeded::Memory { .. }) => Failure::Memory,
-        RunError::Limit(LimitExceeded::Fuel { .. }) => Failure::Fuel,
-        RunError::Limit(LimitExceeded::Timeout { .. }) => Failure::Timeout,
+        RunError::Limit(LimitExceeded::Memory { .. }) => Failure::MemoryLimit,
+        RunError::Limit(LimitExceeded::Fuel { .. }) => Failure::FuelLimit,
+        RunError::Limit(LimitExceeded::Timeout { .. }) => Failure::TimeLimit,
         RunError::Crashed(_) => Failure::Crash,
         RunError::Host(HostError::LogLimit) => Failure::LogLimit,
         RunError::Host(_) => Failure::Host,
@@ -302,10 +605,36 @@ fn run_failure(err: RunError, app: &App) -> (Failure, anyhow::Error) {
     (kind, err.into())
 }
 
-fn verify(path: &Path) -> Result<()> {
+fn verify(path: &Path, trusted_specs: &[String], json: bool) -> Result<()> {
+    let trusted = load_trusted_keys(trusted_specs)?;
+    if !trusted.is_empty() && path.is_dir() {
+        return Err((
+            Failure::InvalidApp,
+            anyhow!(
+                "{} is an app folder, not a signed .omni bundle; pack and sign it first or omit --trusted-key",
+                path.display()
+            ),
+        ));
+    }
     let (bundle, app) = open(path)?;
+    check_trusted_signer(path, &bundle, &trusted)?;
     let manifest = app.manifest();
-    println!("{} {} is ok", manifest.name, manifest.version);
-    println!("Digest {}", bundle.digest());
+    if json {
+        let result = json!({
+            "ok": true,
+            "name": manifest.name,
+            "version": manifest.version.to_string(),
+            "digest": bundle.digest().to_string(),
+            "signer": bundle.signer().map(|key| key.to_string()),
+        });
+        println!("{result}");
+    } else {
+        println!("{} {} is ok", manifest.name, manifest.version);
+        println!("Digest {}", bundle.digest());
+        match bundle.signer() {
+            Some(signer) => println!("Signed by {signer}"),
+            None => println!("Unsigned"),
+        }
+    }
     Ok(())
 }

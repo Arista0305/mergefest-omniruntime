@@ -20,9 +20,11 @@ omnirt build
 omnirt run
 ```
 
-It prints `Hello from greeter!`, then a summary of the run: how long it took, how much fuel it used, and what it was allowed to do. `--quiet` leaves the summary out.
+It prints `Hello from greeter!`, then a summary of the run: how long it took, how much fuel it used, its peak memory against `memory_mb`, and what it was allowed to do. `--quiet` leaves the summary out.
 
-The app is `src/lib.rs`, and `app.toml` describes it.
+The app is `src/lib.rs`, and `app.toml` describes it. Its `Cargo.toml` uses the `omnirt-guest` release with the same version as your `omnirt`, for example `tag = "v0.1.0"`, so later commits to OmniRuntime don't change your app. After you install a newer `omnirt`, change the tag to match its `omnirt --version`.
+
+If you installed `omnirt` from a clone, it can have features that aren't in a release yet. To use them in an app, replace the `git` and `tag` with a path to your clone: `omnirt-guest = { path = "../mergefest-omniruntime/crates/guest" }`.
 
 ## 3. Bundle it
 
@@ -94,6 +96,42 @@ It prints `Hello, Test Student!`. Without `--grant person.full_name`, the app is
 
 Put an endless loop (`loop {}`) in `run`, rebuild, and run it. It stops with "fuel limit exceeded". Set `fuel = 9_000_000_000_000` under `[limits]` and it is the time limit that stops it instead.
 
+## JSON output
+
+Use `omnirt run --json` or `omnirt verify --json` to get one JSON object on
+stdout. The [exit codes](#exit-codes) stay the same. App logs and notes go to
+stderr, so a script can read stdout directly.
+
+```sh
+omnirt verify --json hello_world-0.1.0.omni
+omnirt run --json --grant storage --repeat 3 >result.json 2>app.log
+```
+
+A successful verification gives the app name, version, bundle digest and
+`signer` (the signer's public key or `null` for an unsigned bundle).
+Both commands still enforce `--trusted-key` in JSON mode.
+A successful run reports the number of runs, total fuel and elapsed milliseconds,
+and the capabilities actually granted. `peak_memory_bytes` is the largest peak
+across all runs (zero for `--repeat 0`). `memory_limit_bytes` is the configured
+per-run memory limit in bytes. Even with `--quiet`, the JSON result is
+printed. If a run fails, the command stops and prints only the failure object
+on stdout.
+
+These examples show a successful run, an exhausted fuel budget, a crash and a
+refused storage request, each from a separate invocation.
+
+```jsonl
+{"elapsed_ms":0,"fuel_used":4,"granted":[],"memory_limit_bytes":67108864,"name":"hello","ok":true,"peak_memory_bytes":65536,"runs":1,"version":"0.1.0"}
+{"error":"fuel_limit","exit_code":6,"message":"fuel limit exceeded: the app used all 1000 units of fuel","ok":false}
+{"error":"crash","exit_code":8,"message":"the app crashed: wasm trap: wasm `unreachable` instruction executed","ok":false}
+{"error":"capability_denied","exit_code":4,"message":"the app called `omnirt.storage_get`, which needs the `storage` capability, but it was not granted\nIf you trust this app, allow it with --grant storage","ok":false}
+```
+
+Check `ok` first. On failure, branch on `error` or `exit_code`. The `message`
+is for people and can change. The four limit errors are `memory_limit`,
+`fuel_limit`, `time_limit` and `log_limit`. Other errors are `capability_denied`,
+`crash`, `invalid_app`, `usage`, `host` and `other`.
+
 ## Exit codes
 
 Scripts can check the exit status of `omnirt` without parsing stderr. In a shell,
@@ -103,8 +141,8 @@ use `echo $?` immediately after the command.
 | --- | --- |
 | 0 | Success, including help and version |
 | 1 | Other failure, such as writing the output file, starting the runtime, or starting a `[build]` command |
-| 2 | Invalid usage, including an invalid app name for `new` or an unreadable or malformed `--person` file |
-| 3 | App or bundle could not be read, validated, built or loaded |
+| 2 | Invalid usage, including an invalid app name for `new`, an unreadable or malformed `--person` file, or an invalid `--trusted-key` or signing key |
+| 3 | App or bundle could not be read, validated, built, verified against `--trusted-key`, or loaded |
 | 4 | Capability denied |
 | 5 | Memory limit exceeded |
 | 6 | Fuel exhausted |

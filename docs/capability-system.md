@@ -33,8 +33,19 @@ If you trust this app, allow it with --grant storage
 
 | Capability | Ask in `app.toml` | Grant with | Lets the app |
 | --- | --- | --- | --- |
-| `storage` | `storage = true` | `--grant storage` | read and write its own key-value storage |
+| `storage` | `storage = true` | `--grant storage` | read, set and delete keys in its own storage |
+| `clock` | `clock = true` | `--grant clock` | read the current date and time |
 | `person.full_name` | `data_points = ["person.full_name"]` | `--grant person.full_name` | read the full name of the person using it |
+
+## The clock
+
+An app granted `clock` can ask for the current time with `clock_now`, for example to stop taking answers after a deadline. In Rust, that's `omnirt_guest::clock::unix_seconds()`.
+
+- **Which time:** the host's date and time, as seconds since 1970-01-01 00:00 UTC. There is no time zone; an app that shows a local time has to add the offset itself (19,800 seconds for India).
+- **How precise:** whole seconds, which is enough for a deadline.
+- **Once per run:** the host reads its clock the first time the app asks, and gives the same answer for the rest of the run. So the app can't time its own work with it.
+
+It needs a capability because it lets an app act differently depending on when it runs: behave well while it's being tested and badly a week later, for instance. [security-model.md](security-model.md) says what else it gives away.
 
 ## Data points
 

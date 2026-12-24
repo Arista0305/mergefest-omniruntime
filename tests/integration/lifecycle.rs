@@ -3,11 +3,11 @@
 use std::collections::BTreeSet;
 
 use omnirt_bundle::{Bundle, BundleError};
-use omnirt_host::Storage;
+use omnirt_host::{HostError, Storage};
 use omnirt_manifest::Capability;
 use omnirt_runtime::{LoadError, RunError};
 
-use crate::support::{Logs, bundle, load, storage};
+use crate::support::{Logs, bundle, bundle_of, load, storage, wasm};
 
 #[test]
 fn hello_world_runs_from_bundle_bytes() {
@@ -67,6 +67,85 @@ fn storage_needs_both_the_manifest_and_the_host_to_allow_it() {
         "{err:?}"
     );
     assert!(logs.lines().is_empty());
+}
+
+const STORAGE: &str = "[capabilities]\nstorage = true\n";
+
+#[test]
+fn storage_delete_removes_only_the_callers_key_and_reports_missing_on_repeat() {
+    let counter = load(&bundle("counter", STORAGE)).unwrap();
+    let delete = load(&bundle_of("counter", wasm("storage-delete"), STORAGE)).unwrap();
+    let (logs, data) = (Logs::default(), Storage::new());
+    let own = data.for_app("counter").unwrap();
+    own.set(b"keep", b"kept").unwrap();
+    let other = data.for_app("another_app").unwrap();
+    other.set(b"count", b"7").unwrap();
+
+    counter.run(logs.options(storage(), &data)).unwrap();
+    delete.run(logs.options(storage(), &data)).unwrap();
+    delete.run(logs.options(storage(), &data)).unwrap();
+    counter.run(logs.options(storage(), &data)).unwrap();
+
+    assert_eq!(logs.lines(), ["count: 1", "deleted", "missing", "count: 1"]);
+    assert_eq!(own.get(b"keep"), Some(b"kept".to_vec()));
+    assert_eq!(other.get(b"count"), Some(b"7".to_vec()));
+}
+
+#[test]
+fn denied_storage_delete_leaves_existing_data_intact() {
+    // The two modules use the same app name so they share the same keys.
+    let counter = load(&bundle("counter", STORAGE)).unwrap();
+    let (logs, data) = (Logs::default(), Storage::new());
+    counter.run(logs.options(storage(), &data)).unwrap();
+
+    let missing = load(&bundle_of("counter", wasm("storage-delete"), ""))
+        .err()
+        .unwrap();
+    assert!(
+        matches!(
+            missing,
+            LoadError::MissingCapability {
+                name: "storage_delete",
+                capability: Capability::Storage
+            }
+        ),
+        "{missing:?}"
+    );
+
+    let delete = load(&bundle_of("counter", wasm("storage-delete"), STORAGE)).unwrap();
+    let err = delete
+        .run(logs.options(BTreeSet::new(), &data))
+        .unwrap_err();
+    assert!(
+        matches!(err, RunError::CapabilityDenied(ref denied)
+        if denied.capability == Capability::Storage && denied.function == "omnirt.storage_delete"),
+        "{err:?}"
+    );
+
+    counter.run(logs.options(storage(), &data)).unwrap();
+    assert_eq!(logs.lines(), ["count: 1", "count: 2"]);
+}
+
+#[test]
+fn storage_delete_checks_permission_before_reading_the_key() {
+    let function = omnirt_host::function("storage_delete").unwrap();
+    assert_eq!(function.capability, Some(Capability::Storage));
+    let module = wat::parse_str(
+        r#"(module
+        (import "omnirt" "storage_delete" (func $delete (param i32 i32) (result i32)))
+        (memory (export "memory") 1)
+        (func (export "run") (drop (call $delete (i32.const 65536) (i32.const 1)))))"#,
+    )
+    .unwrap();
+    let app = load(&bundle_of("bad_pointer", module, STORAGE)).unwrap();
+    let (logs, data) = (Logs::default(), Storage::new());
+    let denied = app.run(logs.options(BTreeSet::new(), &data)).unwrap_err();
+    assert!(matches!(denied, RunError::CapabilityDenied(_)));
+    let granted = app.run(logs.options(storage(), &data)).unwrap_err();
+    assert!(matches!(
+        granted,
+        RunError::Host(HostError::OutOfBounds { .. })
+    ));
 }
 
 #[test]

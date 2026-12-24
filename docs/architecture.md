@@ -36,7 +36,7 @@ The end-to-end tests in `tests/` run with the `runtime` crate's tests.
 
 ## Decisions
 
-**Plain modules and four-number functions, not the Component Model.** Wasmtime can also run *components*, which pass strings and lists between app and host and generate bindings from an interface file (WIT). That is where WebAssembly is heading, but it needs extra tools to build apps and hides the boundary behind generated code. OmniRuntime uses plain modules: four host functions that take `i32` numbers, each a few lines in `crates/host`, easy to read and check. Apps build with nothing but `cargo`. Moving to components would need a proposal first; see the roadmap.
+**Two WebAssembly formats.** Core modules keep the `omnirt` host functions, which take `i32` numbers. The [Component Model prototype](component-model.md) uses generated bindings for the same host state. Its extra tooling is optional for app authors.
 
 **No WASI.** WASI would give apps files, clocks, randomness and more, each of which needs a decision about how it's granted. Linking none of it keeps "what can an app do?" easy to answer.
 
@@ -44,7 +44,7 @@ The end-to-end tests in `tests/` run with the `runtime` crate's tests.
 
 **Both fuel and a time limit.** Fuel counts WebAssembly work and is the same on every machine. The time limit counts real time, including time inside host functions. Each catches what the other misses.
 
-**Storage in memory.** Storage is kept in memory, which is enough to show apps keeping data between runs without one app seeing another's. Saving it to disk is an open issue.
+**Per-app storage.** The host can keep storage in memory or on disk. `omnirt run` uses disk storage so apps can keep data between processes. Each app only gets a handle to its own storage.
 
 **Built for Omniport.** OmniRuntime runs apps for one platform, Omniport, rather than trying to suit every platform. App names follow Omniport's rules, and data points about the person using an app have Omniport's names. Omniport isn't connected yet.
 
