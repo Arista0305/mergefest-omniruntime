@@ -56,6 +56,87 @@ fn build_verify_and_run_hello_world() {
 }
 
 #[test]
+fn run_persists_storage_between_processes_and_isolates_apps() {
+    let dir = tempfile::tempdir().unwrap();
+    let extra = "[capabilities]\nstorage = true\n";
+    make_app(dir.path(), "first", "counter", extra);
+    make_app(dir.path(), "second", "counter", extra);
+
+    let denied = omnirt(dir.path(), &["run", "first", "--quiet"]);
+    assert_eq!(denied.status.code(), Some(4));
+    let default_root = dir.path().join(".omnirt/storage");
+    assert!(!default_root.exists());
+
+    for expected in ["count: 1\n", "count: 2\n"] {
+        let ran = omnirt(
+            dir.path(),
+            &["run", "first", "--quiet", "--grant", "storage"],
+        );
+        assert!(ran.status.success(), "{}", stderr(&ran));
+        assert_eq!(stdout(&ran), expected);
+    }
+    assert!(default_root.join("first/shared/storage.json").is_file());
+
+    for (app, expected) in [("first", "count: 1\n"), ("second", "count: 1\n")] {
+        let ran = omnirt(
+            dir.path(),
+            &[
+                "run",
+                app,
+                "--quiet",
+                "--grant",
+                "storage",
+                "--data-dir",
+                "state",
+            ],
+        );
+        assert!(ran.status.success(), "{}", stderr(&ran));
+        assert_eq!(stdout(&ran), expected);
+        assert!(
+            dir.path()
+                .join("state")
+                .join(app)
+                .join("shared/storage.json")
+                .is_file()
+        );
+    }
+}
+
+#[test]
+fn run_reports_locked_storage_across_processes() {
+    let dir = tempfile::tempdir().unwrap();
+    make_app(
+        dir.path(),
+        "counter",
+        "counter",
+        "[capabilities]\nstorage = true\n",
+    );
+    let shared = dir.path().join("state/counter/shared");
+    fs::create_dir_all(&shared).unwrap();
+    let lock = fs::File::create(shared.join("storage.lock")).unwrap();
+    lock.try_lock().unwrap();
+
+    let args = [
+        "run",
+        "counter",
+        "--quiet",
+        "--grant",
+        "storage",
+        "--data-dir",
+        "state",
+    ];
+    let busy = omnirt(dir.path(), &args);
+    assert!(!busy.status.success());
+    assert!(stderr(&busy).contains("storage for `counter` is in use"));
+    assert!(!shared.join("storage.json").exists());
+    drop(lock);
+
+    let ran = omnirt(dir.path(), &args);
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(stdout(&ran), "count: 1\n");
+}
+
+#[test]
 fn build_and_verify_refuse_an_undeclared_storage_import() {
     let dir = tempfile::tempdir().unwrap();
     make_app(dir.path(), "counter", "counter", "");

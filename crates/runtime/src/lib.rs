@@ -99,7 +99,7 @@ pub enum RunError {
     /// The app called a host function it wasn't granted.
     #[error("{0}")]
     CapabilityDenied(#[from] CapabilityDenied),
-    /// The app misused a host function.
+    /// A host function or host resource failed.
     #[error("{0}")]
     Host(#[from] HostError),
     /// The app stopped with an error of its own, e.g. a panic.
@@ -282,11 +282,15 @@ impl App {
     pub fn run(&self, options: RunOptions) -> Result<RunReport, RunError> {
         let granted = Grants::new(&self.manifest.capabilities, &options.allowed);
         let max_storage_bytes = self.manifest.limits.storage_kb as usize * 1024;
-        let storage = granted.allows(Capability::Storage).then(|| {
-            options
-                .storage
-                .for_app(&self.manifest.name, max_storage_bytes)
-        });
+        let storage = granted
+            .allows(Capability::Storage)
+            .then(|| {
+                options
+                    .storage
+                    .for_app(&self.manifest.name, max_storage_bytes)
+            })
+            .transpose()
+            .map_err(HostError::from)?;
         let limits = self.limits();
         let data = RunData {
             host: HostState::new(

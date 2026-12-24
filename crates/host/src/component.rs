@@ -1,5 +1,5 @@
 //! Synchronous component bindings for the same host state used by core modules.
-use super::{HostState, StorageError, storage as app_storage};
+use super::{HostError, HostState, StorageError, storage as app_storage};
 
 wasmtime::component::bindgen!({
     path: "../../wit",
@@ -25,12 +25,12 @@ impl storage::Host for HostState {
         key: Vec<u8>,
         value: Vec<u8>,
     ) -> wasmtime::Result<Result<(), storage::StorageError>> {
-        Ok(app_storage(self, "omnirt.storage_set")?
-            .set(&key, &value)
-            .map_err(|err| match err {
-                StorageError::InvalidKey => storage::StorageError::InvalidKey,
-                StorageError::QuotaExceeded => storage::StorageError::QuotaExceeded,
-            }))
+        match app_storage(self, "omnirt.storage_set")?.set(&key, &value) {
+            Ok(()) => Ok(Ok(())),
+            Err(StorageError::InvalidKey) => Ok(Err(storage::StorageError::InvalidKey)),
+            Err(StorageError::QuotaExceeded) => Ok(Err(storage::StorageError::QuotaExceeded)),
+            Err(err) => Err(HostError::Storage(err).into()),
+        }
     }
 }
 
@@ -43,7 +43,7 @@ impl data_points::Host for HostState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{CapabilityDenied, Grants, HostError, MAX_LOG_BYTES, Storage};
+    use crate::{CapabilityDenied, Grants, MAX_LOG_BYTES, Storage};
     use omnirt_manifest::Capability;
     use std::sync::Arc;
 
@@ -52,7 +52,7 @@ mod tests {
         let requested = [Capability::Storage, Capability::PersonFullName].into();
         let mut host = HostState::new(
             Grants::new(&requested, &Default::default()),
-            Some(Storage::new().for_app("sample", 1024)),
+            Some(Storage::new().for_app("sample", 1024).unwrap()),
             Default::default(),
             Arc::new(|_| {}),
             Arc::new(std::time::SystemTime::now),
@@ -94,5 +94,30 @@ mod tests {
                 .downcast_ref::<HostError>(),
             Some(HostError::LogLimit)
         ));
+    }
+
+    #[test]
+    fn component_reports_disk_write_failure_as_host_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = Storage::on_disk(dir.path())
+            .for_app("sample", 1024)
+            .unwrap();
+        // A directory at the snapshot path makes replacement fail.
+        std::fs::create_dir(dir.path().join("sample/shared/storage.json")).unwrap();
+        let requested = [Capability::Storage].into();
+        let mut host = HostState::new(
+            Grants::new(&requested, &requested),
+            Some(app),
+            Default::default(),
+            Arc::new(|_| {}),
+            Arc::new(std::time::SystemTime::now),
+        );
+
+        let err = storage::Host::set(&mut host, vec![1], vec![2]).unwrap_err();
+        assert!(matches!(
+            err.downcast_ref::<HostError>(),
+            Some(HostError::Storage(StorageError::Disk(_)))
+        ));
+        assert_eq!(storage::Host::get(&mut host, vec![1]).unwrap(), None);
     }
 }

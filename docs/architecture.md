@@ -44,7 +44,7 @@ The end-to-end tests in `tests/` run with the `runtime` crate's tests.
 
 **Both fuel and a time limit.** Fuel counts WebAssembly work and is the same on every machine. The time limit counts real time, including time inside host functions. Each catches what the other misses.
 
-**Storage in memory.** Storage is kept in memory, which is enough to show apps keeping data between runs without one app seeing another's. Saving it to disk is an open issue.
+**Per-app storage.** The host can keep storage in memory or on disk. `omnirt run` uses disk storage so apps can keep data between processes. Each app only gets a handle to its own storage.
 
 **Built for Omniport.** OmniRuntime runs apps for one platform, Omniport, rather than trying to suit every platform. App names follow Omniport's rules, and data points about the person using an app have Omniport's names. Omniport isn't connected yet.
 
