@@ -47,6 +47,7 @@ data_points = []
 name = "{name}"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.97"
 publish = false
 
 [lib]
