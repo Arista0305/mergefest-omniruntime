@@ -209,6 +209,12 @@ fn new_creates_an_app_with_a_valid_manifest() {
     let created = omnirt(dir.path(), &["new", "my_app"]);
     assert!(created.status.success(), "{}", stderr(&created));
 
+    let cargo_toml = fs::read_to_string(dir.path().join("my_app/Cargo.toml")).unwrap();
+    assert!(
+        cargo_toml.contains("rust-version = \"1.97\""),
+        "{cargo_toml}"
+    );
+
     let manifest = omnirt_manifest::Manifest::from_path(dir.path().join("my_app/app.toml"));
     assert_eq!(manifest.unwrap().name, "my_app");
     assert!(dir.path().join("my_app/src/lib.rs").is_file());
