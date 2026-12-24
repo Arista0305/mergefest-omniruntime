@@ -7,7 +7,7 @@ wasmtime::component::bindgen!({
     imports: { default: trappable },
 });
 
-use omnirt::app::{data_points, logging, storage};
+use omnirt::app::{clock, data_points, logging, storage};
 
 impl logging::Host for HostState {
     fn log(&mut self, message: String) -> wasmtime::Result<()> {
@@ -25,12 +25,29 @@ impl storage::Host for HostState {
         key: Vec<u8>,
         value: Vec<u8>,
     ) -> wasmtime::Result<Result<(), storage::StorageError>> {
-        match app_storage(self, "omnirt.storage_set")?.set(&key, &value) {
-            Ok(()) => Ok(Ok(())),
-            Err(StorageError::InvalidKey) => Ok(Err(storage::StorageError::InvalidKey)),
-            Err(StorageError::QuotaExceeded) => Ok(Err(storage::StorageError::QuotaExceeded)),
-            Err(err) => Err(HostError::Storage(err).into()),
-        }
+        storage_result(app_storage(self, "omnirt.storage_set")?.set(&key, &value))
+    }
+
+    fn delete(&mut self, key: Vec<u8>) -> wasmtime::Result<Result<bool, storage::StorageError>> {
+        storage_result(app_storage(self, "omnirt.storage_delete")?.delete(&key))
+    }
+}
+
+/// The component handles a bad key or a full quota itself. Any other error stops it.
+fn storage_result<T>(
+    result: Result<T, StorageError>,
+) -> wasmtime::Result<Result<T, storage::StorageError>> {
+    match result {
+        Ok(value) => Ok(Ok(value)),
+        Err(StorageError::InvalidKey) => Ok(Err(storage::StorageError::InvalidKey)),
+        Err(StorageError::QuotaExceeded) => Ok(Err(storage::StorageError::QuotaExceeded)),
+        Err(err) => Err(HostError::Storage(err).into()),
+    }
+}
+
+impl clock::Host for HostState {
+    fn now(&mut self) -> wasmtime::Result<u64> {
+        self.read_clock()
     }
 }
 
@@ -86,6 +103,15 @@ mod tests {
         assert_eq!(
             storage::Host::get(&mut host, vec![255]).unwrap(),
             Some(vec![0, 255])
+        );
+        assert!(matches!(
+            storage::Host::delete(&mut host, vec![]).unwrap(),
+            Err(storage::StorageError::InvalidKey)
+        ));
+        assert!(
+            storage::Host::delete(&mut host, vec![255])
+                .unwrap()
+                .unwrap()
         );
         logging::Host::log(&mut host, "a".repeat(MAX_LOG_BYTES)).unwrap();
         assert!(matches!(
