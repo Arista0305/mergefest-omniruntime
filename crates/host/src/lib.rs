@@ -206,6 +206,9 @@ pub enum HostError {
     /// Storage was granted, but the host didn't provide any.
     #[error("the app was granted storage, but the host has none to give it")]
     NoStorage,
+    /// The host could not open or save the app's storage.
+    #[error(transparent)]
+    Storage(#[from] StorageError),
     /// The app asked for a data point omnirt doesn't support.
     #[error(
         "the app asked `omnirt.data_point_get` for `{0}`, which is not a data point omnirt supports (supported: {supported})",
@@ -293,9 +296,9 @@ pub fn add_to_linker<T: 'static>(
             let storage = storage(get(caller.data_mut()), NAME)?;
             let key = read(&mut caller, NAME, key_ptr, key_len)?;
             let value = read(&mut caller, NAME, value_ptr, value_len)?;
-            Ok(storage
+            storage
                 .set(&key, &value)
-                .map_or_else(storage_error, |()| status::OK))
+                .map_or_else(storage_error, |()| Ok(status::OK))
         },
     )?;
 
@@ -306,7 +309,9 @@ pub fn add_to_linker<T: 'static>(
             const NAME: &str = "omnirt.storage_delete";
             let storage = storage(get(caller.data_mut()), NAME)?;
             let key = read(&mut caller, NAME, key_ptr, key_len)?;
-            Ok(storage.delete(&key).map_or_else(storage_error, i32::from))
+            storage
+                .delete(&key)
+                .map_or_else(storage_error, |deleted| Ok(i32::from(deleted)))
         },
     )?;
 
@@ -350,10 +355,11 @@ pub fn add_to_linker<T: 'static>(
     Ok(())
 }
 
-fn storage_error(error: StorageError) -> i32 {
+fn storage_error(error: StorageError) -> wasmtime::Result<i32> {
     match error {
-        StorageError::InvalidKey => status::INVALID_KEY,
-        StorageError::QuotaExceeded => status::QUOTA_EXCEEDED,
+        StorageError::InvalidKey => Ok(status::INVALID_KEY),
+        StorageError::QuotaExceeded => Ok(status::QUOTA_EXCEEDED),
+        error => Err(HostError::Storage(error).into()),
     }
 }
 
