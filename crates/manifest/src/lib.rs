@@ -37,8 +37,9 @@ pub const MANIFEST_VERSION: u32 = 1;
 pub const MAX_MEMORY_MB: u32 = 4096;
 /// The largest `limits.timeout_ms`: ten minutes.
 pub const MAX_TIMEOUT_MS: u64 = 600_000;
-/// The largest `limits.storage_kb`: 64 MiB. Storage is kept in the host's memory.
-pub const MAX_STORAGE_KB: u32 = 65_536;
+/// The largest `limits.storage_kb`: 16 MiB. Storage is kept in the host's memory, and on
+/// disk every write saves all of it again.
+pub const MAX_STORAGE_KB: u32 = 16_384;
 
 /// Something an app can ask to be allowed to do, beyond computing and logging.
 ///
@@ -579,7 +580,7 @@ entry = "hello.wasm"
             ),
             (
                 "[execution]",
-                "[limits]\nstorage_kb = 65537\n[execution]",
+                "[limits]\nstorage_kb = 16385\n[execution]",
                 "limits.storage_kb",
             ),
         ];

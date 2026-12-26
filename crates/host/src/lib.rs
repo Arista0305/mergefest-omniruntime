@@ -147,7 +147,7 @@ pub struct HostState {
     logged_bytes: usize,
     clock: Clock,
     /// The time this run was given, once it has asked.
-    now: Option<u32>,
+    now: Option<u64>,
 }
 
 impl HostState {
@@ -173,12 +173,11 @@ impl HostState {
 
     /// The time in whole seconds since 1970. It stays the same for the whole run, so an
     /// app can't use it to measure how long something took.
-    fn now(&mut self) -> u32 {
+    fn now(&mut self) -> u64 {
         *self.now.get_or_insert_with(|| {
             let since_1970 = (self.clock)().duration_since(UNIX_EPOCH);
             // A host clock set before 1970 gives 0.
-            let seconds = since_1970.map_or(0, |d| d.as_secs());
-            u32::try_from(seconds).unwrap_or(u32::MAX)
+            since_1970.map_or(0, |d| d.as_secs())
         })
     }
 }
@@ -233,6 +232,12 @@ impl HostState {
             .ok_or_else(|| HostError::UnknownDataPoint(name.to_owned()))?;
         self.grants.require(point, "omnirt.data_point_get")?;
         Ok(self.context.data_point(point).map(str::to_owned))
+    }
+
+    fn read_clock(&mut self) -> wasmtime::Result<u64> {
+        // The capability check comes before the clock is read.
+        self.grants.require(Capability::Clock, "omnirt.clock_now")?;
+        Ok(self.now())
     }
 }
 
@@ -341,13 +346,9 @@ pub fn add_to_linker<T: 'static>(
         MODULE,
         "clock_now",
         move |mut caller: Caller<'_, T>| -> wasmtime::Result<i32> {
-            let state = get(caller.data_mut());
-            // The capability check comes before the clock is read.
-            state
-                .grants
-                .require(Capability::Clock, "omnirt.clock_now")?;
+            let seconds = get(caller.data_mut()).read_clock()?;
             // The app reads the bits as unsigned, like a length.
-            Ok(state.now() as i32)
+            Ok(u32::try_from(seconds).unwrap_or(u32::MAX) as i32)
         },
     )?;
 

@@ -53,7 +53,7 @@ data_points = []
 | `limits.memory_mb` | no | 1 to 4096 | 64 |
 | `limits.timeout_ms` | no | 1 to 600000 | 3000 |
 | `limits.fuel` | no | 1 or more | 1,000,000,000 |
-| `limits.storage_kb` | no | 1 to 65536: the most the app may store, in KiB of keys and values together | 1024 |
+| `limits.storage_kb` | no | 1 to 16384: the most the app may store, in KiB of keys and values together | 1024 |
 | `capabilities.storage` | no | `true` or `false` | `false` |
 | `capabilities.clock` | no | `true` or `false` | `false` |
 | `capabilities.data_points` | no | data points by their Omniport names. Only `"person.full_name"` so far | `[]` |
