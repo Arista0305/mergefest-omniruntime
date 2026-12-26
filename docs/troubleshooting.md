@@ -3,6 +3,11 @@
 Common errors from `omnirt`, why they happen, and how to fix them. See
 [getting-started.md](getting-started.md#exit-codes) for exit codes.
 
+> **Note:** Operating-system error messages come from your platform and can differ
+> across systems. For example, Windows reports
+> `The system cannot find the file specified. (os error 2)`, while Linux and
+> macOS report `No such file or directory (os error 2)`.
+
 ## `omnirt new`
 
 ### Invalid app name
@@ -67,7 +72,7 @@ error: couldn't read the app in bad_manifest: app.toml is not in the expected fo
 unknown field `entry`, expected one of `name`, `version`, `description`
 ```
 
-**Why it happens:** `app.toml` has a syntax error, a value of the wrong type, or a field placed under the wrong table (for example, putting `entry` under `[app]` instead of `[execution]`, or `clock = true` under `[capabilities]`).
+**Why it happens:** `app.toml` has a syntax error, a value of the wrong type, or a field placed under the wrong table (for example, putting `entry` under `[app]` instead of `[execution]`).
 
 **How to fix it:** Fix the TOML syntax at the reported line and column, and ensure each setting is under its expected table (`[app]`, `[build]`, `[execution]`, `[limits]`, or `[capabilities]`).
 
@@ -82,6 +87,17 @@ error: couldn't read the app in bad_manifest: app.toml has 2 problems:
 **Why it happens:** `app.toml` parsed as valid TOML, but one or more fields broke validation rules (such as an invalid app name, a non-semver version, or a zero limit).
 
 **How to fix it:** Update each listed field in `app.toml` according to the message (for example, lowercase `app.name` and `MAJOR.MINOR.PATCH` `app.version`).
+
+### Unsupported data point in `app.toml`
+
+```text
+error: couldn't read the app in bad_dp: app.toml has 1 problem:
+  - `capabilities.data_points`: has `person.unknown_field`, which is not a data point omnirt supports (supported: person.full_name)
+```
+
+**Why it happens:** `[capabilities] data_points` in `app.toml` lists a data point name that `omnirt` does not recognize.
+
+**How to fix it:** Replace or remove the unsupported name so `data_points` only contains supported values (such as `data_points = ["person.full_name"]`).
 
 ### Build tool not found
 
@@ -129,9 +145,9 @@ error: the app can't be loaded: the entry is not a valid WebAssembly module: fai
 ] (at offset 0x0)
 ```
 
-**Why it happens:** The file at `[execution] entry` is empty, corrupted, or not a valid WebAssembly binary.
+**Why it happens:** The file at `[execution] entry` is empty, corrupted, or not a valid WebAssembly binary (note that `omnirt` does not support WASI binaries).
 
-**How to fix it:** Recompile your guest code to a `.wasm` target (`wasm32-unknown-unknown` or WASI component) and verify `[execution] entry` points to the compiled `.wasm` output rather than a source or text file.
+**How to fix it:** Recompile your guest code to a `.wasm` binary (`wasm32-unknown-unknown` core module or `omnirt` WIT component, without WASI) and verify `[execution] entry` points to the compiled `.wasm` file.
 
 ### Missing required export (`run` or `memory`)
 
@@ -145,7 +161,7 @@ error: the app can't be loaded: the module must export its memory as `memory`, s
 
 **Why it happens:** Core WebAssembly modules must export a `run() -> ()` entry point, and any module that imports host functions taking pointers/lengths must also export linear memory as `memory`.
 
-**How to fix it:** Export `#[no_mangle] pub extern "C" fn run()` (or use `omnirt_guest::main!`) and ensure linear memory is exported as `memory`.
+**How to fix it:** Export `#[unsafe(no_mangle)] pub extern "C" fn run()` and ensure linear memory is exported as `memory`.
 
 ### Unknown host import
 
@@ -170,14 +186,14 @@ error: the app can't be loaded: the module imports `omnirt.log` with the wrong t
 ### Undeclared capability or data point in `app.toml`
 
 ```text
-error: the app can't be loaded: the module uses `omnirt.storage_get`, which needs the `storage` capability: add `storage = true` under [capabilities] in app.toml
+error: the app can't be loaded: the app uses `omnirt.storage_get`, which needs the `storage` capability: add `storage = true` under [capabilities] in app.toml
 ```
 
 ```text
 error: the app can't be loaded: the module uses `omnirt.data_point_get` but asks for no data points: add a data point under [capabilities] in app.toml, for example `data_points = ["person.full_name"]` (supported: person.full_name)
 ```
 
-**Why it happens:** `omnirt` checks at load time that every host function the module imports is declared in `app.toml` under `[capabilities]`.
+**Why it happens:** `omnirt` checks at load time that every host function or interface the app uses is declared in `app.toml` under `[capabilities]`.
 
 **How to fix it:** Add the suggested capability (such as `storage = true` or `data_points = ["person.full_name"]`) under `[capabilities]` in `app.toml`.
 
@@ -195,19 +211,23 @@ error: couldn't read nonexistent.omni: nonexistent.omni: The system cannot find 
 
 **How to fix it:** Check the path to your `.omni` bundle or app folder, or run `omnirt build` first to generate the `.omni` file.
 
-### Corrupted or malformed `.omni` bundle
+### Corrupted archive, modified bundle file, or invalid signature
 
 ```text
 error: couldn't read corrupt.omni: not a valid bundle: failed to read entire block
 ```
 
 ```text
-error: couldn't read tampered.omni: not a valid bundle: numeric field did not have utf-8 text: 001420 when getting cksum for omnirt-bundle.json
+error: couldn't read hash_mismatch.omni: `app.wasm` doesn't match its hash in the index: the bundle is corrupted or was changed
 ```
 
-**Why it happens:** The `.omni` archive is truncated, corrupted, or not a valid `.omni` bundle.
+```text
+error: couldn't read bad_sig.omni: invalid bundle signature: invalid key: not a valid Ed25519 public key: signature error: Cannot decompress Edwards point
+```
 
-**How to fix it:** Rebuild the bundle from source with `omnirt build` or re-download an intact copy of the `.omni` file.
+**Why it happens:** The `.omni` archive is truncated, one of its files was modified after building (failing the BLAKE3 hash check), or its signature metadata was altered or corrupted.
+
+**How to fix it:** Rebuild the bundle with `omnirt build`, re-sign it with `omnirt sign --key <FILE> <BUNDLE>`, or re-download an intact copy of the `.omni` file.
 
 ### Person file not found (`--person`)
 
@@ -274,27 +294,49 @@ error: the app called `omnirt.storage_get`, which needs the `storage` capability
 If you trust this app, allow it with --grant storage
 ```
 
-**Why it happens:** The app declared the capability in `app.toml`, so it loaded cleanly, but `omnirt run` denies every capability by default unless explicitly granted on the command line.
+**Why it happens:** `omnirt run` denies every capability by default unless `--grant <capability>` is passed on the command line. If the app calls a capability at runtime that was not declared in `app.toml` at all, `omnirt` reports:
 
-**How to fix it:** Pass `--grant <capability>` when running the app (for example, `omnirt run app.omni --grant storage` or `--grant person.full_name`).
+```text
+The app doesn't ask for it: add `<setting>` under [capabilities] in app.toml
+```
 
-### Fuel, memory, or time limit exceeded
+**How to fix it:** Make sure the capability is declared under `[capabilities]` in `app.toml`, and pass `--grant <capability>` when running the app (for example, `omnirt run app.omni --grant storage` or `--grant person.full_name`).
+
+### Storage in use or damaged storage file
+
+```text
+error: storage for `demo` is in use; wait for the other run to finish: storage for `demo` is in use; wait for the other run to finish
+```
+
+```text
+error: couldn't use storage at data_bad\demo\shared\storage.json: EOF while parsing a list at line 2 column 0: couldn't use storage at data_bad\demo\shared\storage.json: EOF while parsing a list at line 2 column 0
+```
+
+**Why it happens:** Two `omnirt run` processes tried to use the same app storage directory at the same time, or `<data-dir>/<app>/shared/storage.json` is corrupted or unreadable.
+
+**How to fix it:** Wait for the other run to finish—or pass a separate `--data-dir <DIR>` for concurrent runs. If `storage.json` is damaged, fix or delete that file (or point `--data-dir` to a fresh directory) and re-run.
+
+### Fuel, memory, time, or log limit exceeded
 
 ```text
 error: fuel limit exceeded: the app used all 100 units of fuel: fuel limit exceeded: the app used all 100 units of fuel
 ```
 
 ```text
-error: memory limit exceeded: the app asked for 1310720 bytes, the limit is 1048576: memory limit exceeded: the app asked for 1310720 bytes, the limit is 1048576
+error: memory limit exceeded: the app asked for 1.2 MiB, the limit is 1 MiB: memory limit exceeded: the app asked for 1.2 MiB, the limit is 1 MiB
 ```
 
 ```text
 error: time limit exceeded: the app ran for more than 3000 ms: time limit exceeded: the app ran for more than 3000 ms
 ```
 
-**Why it happens:** The app exceeded the instruction fuel, linear memory, or wall-clock timeout configured under `[limits]` in `app.toml` (for example, due to an infinite loop or large allocation).
+```text
+error: the app logged more than 1048576 bytes: the app logged more than 1048576 bytes
+```
 
-**How to fix it:** Fix runaway loops or excessive allocations in the app, or raise `fuel`, `memory_mb`, or `timeout_ms` under `[limits]` in `app.toml` (up to the runtime maximums).
+**Why it happens:** The app exceeded its instruction fuel, linear memory, wall-clock timeout, or 1 MiB stdout log cap (for example, due to an infinite loop, excessive logging, or a large allocation).
+
+**How to fix it:** Fix runaway loops, noisy logging, or large allocations in the app, or raise `fuel`, `memory_mb`, or `timeout_ms` under `[limits]` in `app.toml` (up to the runtime maximums).
 
 ### App crashed (WebAssembly trap)
 
@@ -314,13 +356,13 @@ error: signed.omni is signed by ed25519:058541bdbc13362ec2662b8bf134fcde7e1c8551
 
 **Why it happens:** `--trusted-key` was passed, and the bundle is unsigned, signed by a different key, or a directory was passed instead of a signed `.omni` bundle.
 
-**How to fix it:** Pack and sign the bundle with `omnirt build` and `omnirt sign`, and pass the matching public key (`ed25519:...` or `.pub` file) to `--trusted-key`.
+**How to fix it:** Pack and sign the bundle with `omnirt build` and `omnirt sign --key <FILE> <BUNDLE>`, and pass the matching public key (`ed25519:...` or `.pub` file) to `--trusted-key`.
 
 ---
 
 ## `omnirt verify`
 
-### Bundle not found or corrupted
+### Bundle not found, corrupted, tampered, or invalid signature
 
 ```text
 error: couldn't read missing.omni: missing.omni: The system cannot find the file specified. (os error 2): The system cannot find the file specified. (os error 2)
@@ -330,9 +372,17 @@ error: couldn't read missing.omni: missing.omni: The system cannot find the file
 error: couldn't read corrupt.omni: not a valid bundle: failed to read entire block
 ```
 
-**Why it happens:** The path passed to `omnirt verify` does not exist or the `.omni` archive is damaged.
+```text
+error: couldn't read hash_mismatch.omni: `app.wasm` doesn't match its hash in the index: the bundle is corrupted or was changed
+```
 
-**How to fix it:** Verify the file path and rebuild or re-download the `.omni` bundle.
+```text
+error: couldn't read bad_sig.omni: invalid bundle signature: invalid key: not a valid Ed25519 public key: signature error: Cannot decompress Edwards point
+```
+
+**Why it happens:** The path passed to `omnirt verify` does not exist, the `.omni` archive is damaged, a file inside the bundle was modified after packing, or its signature was corrupted.
+
+**How to fix it:** Verify the file path, rebuild with `omnirt build`, and re-sign with `omnirt sign --key <FILE> <BUNDLE>` if needed.
 
 ### Invalid `--trusted-key` value or file
 
@@ -360,4 +410,42 @@ error: signed.omni is signed by ed25519:058541bdbc13362ec2662b8bf134fcde7e1c8551
 
 **Why it happens:** `--trusted-key` requires a signed `.omni` bundle whose signature matches one of the trusted public keys.
 
-**How to fix it:** Build the app with `omnirt build`, sign it with `omnirt sign <bundle> -k <key>`, and pass the matching public key to `--trusted-key` (or omit `--trusted-key` when checking an unsigned bundle or app folder).
+**How to fix it:** Build the app with `omnirt build`, sign it with `omnirt sign --key <FILE> <BUNDLE>`, and pass the matching public key to `--trusted-key` (or omit `--trusted-key` when checking an unsigned bundle or app folder).
+
+---
+
+## `omnirt keygen` and `omnirt sign`
+
+### Key file already exists (`omnirt keygen`)
+
+```text
+error: test.key already exists; refusing to overwrite an existing key
+```
+
+**Why it happens:** `omnirt keygen --output <FILE>` refuses to overwrite an existing private key (`<FILE>`) or public key (`<FILE>.pub`).
+
+**How to fix it:** Choose a new output path outside your app folder (for example, `omnirt keygen -o release.key`) or move the existing key files first.
+
+### Signing a folder instead of a `.omni` bundle (`omnirt sign`)
+
+```text
+error: valid_app is a folder, not a .omni bundle: run `omnirt build` first
+```
+
+**Why it happens:** `omnirt sign --key <FILE> <BUNDLE>` signs packed `.omni` bundles, not raw app directories.
+
+**How to fix it:** Run `omnirt build` first to produce `<name>-<version>.omni`, then run `omnirt sign --key <FILE> <BUNDLE>`.
+
+### Missing or invalid signing key (`omnirt sign`)
+
+```text
+error: couldn't read signing key missing.key: missing.key: The system cannot find the file specified. (os error 2): The system cannot find the file specified. (os error 2)
+```
+
+**Why it happens:** The private key file passed to `--key` (`-k`) does not exist, cannot be read, or is not a valid Ed25519 private key generated by `omnirt keygen`.
+
+**How to fix it:** Generate a key pair with `omnirt keygen --output <FILE>` and pass that private key path to `omnirt sign --key <FILE> <BUNDLE>`.
+
+
+
+
